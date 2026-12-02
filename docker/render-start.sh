@@ -9,6 +9,14 @@ sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites
 
 cd /var/www/html
 
+# Auto-populate APP_URL and APP_PUBLIC_URL from Render's built-in RENDER_EXTERNAL_URL if not explicitly set
+if [ -z "${APP_URL:-}" ] && [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
+    export APP_URL="${RENDER_EXTERNAL_URL}"
+fi
+if [ -z "${APP_PUBLIC_URL:-}" ] && [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
+    export APP_PUBLIC_URL="${RENDER_EXTERNAL_URL}"
+fi
+
 # Ensure runtime storage directories exist and are owned by Apache user
 mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
 chown -R www-data:www-data storage bootstrap/cache
@@ -26,14 +34,14 @@ php artisan view:cache
 # Route caching is optional because closure redirects exist in routes/web.php
 php artisan route:cache || true
 
-# Run MySQL migrations automatically if enabled and database is configured
-if [ "${RUN_MIGRATIONS:-true}" = "true" ] && [ -n "${DB_HOST:-}" ]; then
-    echo ">>> Running MySQL database migrations..."
+# Run database migrations automatically (works with both PostgreSQL DB_URL and MySQL DB_HOST)
+if [ "${RUN_MIGRATIONS:-true}" = "true" ] && { [ -n "${DB_URL:-}" ] || [ -n "${DB_HOST:-}" ]; }; then
+    echo ">>> Running database migrations (${DB_CONNECTION:-pgsql})..."
     php artisan migrate --force --no-interaction
 fi
 
 # Optionally seed initial roles/parish data ONLY when the users table is completely empty
-if [ "${RUN_INITIAL_SEED:-true}" = "true" ] && [ -n "${DB_HOST:-}" ]; then
+if [ "${RUN_INITIAL_SEED:-true}" = "true" ] && { [ -n "${DB_URL:-}" ] || [ -n "${DB_HOST:-}" ]; }; then
     USER_COUNT=$(php -r "require 'vendor/autoload.php'; \$app = require 'bootstrap/app.php'; \$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo App\Models\User::count();" 2>/dev/null || echo "skip")
     if [ "${USER_COUNT}" = "0" ]; then
         echo ">>> Empty database detected. Running initial RBAC, Parish, and Automation seeders..."

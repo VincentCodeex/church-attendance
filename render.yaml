@@ -1,5 +1,12 @@
 # Render Blueprint for Our Lady of Fatima Parish - Church Attendance Management System
-# Uses Docker (PHP 8.4 + Apache + React/Vite) with external MySQL database & Gmail SMTP.
+# Provisions both the Docker Web Service (PHP 8.4 + Apache + React/Vite) AND Render Managed PostgreSQL.
+# Local development remains MySQL; Dockerfile includes both pdo_mysql and pdo_pgsql drivers.
+databases:
+  - name: church-attendance-db
+    databaseName: church_attendance
+    user: church_admin
+    plan: free
+
 services:
   - type: web
     name: church-attendance-system
@@ -19,10 +26,6 @@ services:
       # Generate with: php artisan key:generate --show
       - key: APP_KEY
         sync: false
-      - key: APP_URL
-        sync: false
-      - key: APP_PUBLIC_URL
-        sync: false
       - key: LOG_CHANNEL
         value: stderr
       - key: LOG_LEVEL
@@ -39,21 +42,15 @@ services:
         value: "true"
       - key: RUN_EMBEDDED_WORKER
         value: "true"
-      # MySQL Database Credentials (e.g., Aiven Free MySQL, TiDB Cloud, Railway MySQL)
+      # Managed Render PostgreSQL Database (auto-wired from databases section above)
       - key: DB_CONNECTION
-        value: mysql
-      - key: DB_HOST
-        sync: false
-      - key: DB_PORT
-        value: "3306"
-      - key: DB_DATABASE
-        sync: false
-      - key: DB_USERNAME
-        sync: false
-      - key: DB_PASSWORD
-        sync: false
-      - key: MYSQL_ATTR_SSL_CA
-        value: /etc/ssl/certs/ca-certificates.crt
+        value: pgsql
+      - key: DB_URL
+        fromDatabase:
+          name: church-attendance-db
+          property: connectionString
+      - key: DB_SSLMODE
+        value: prefer
       # Gmail SMTP Settings
       - key: MAIL_MAILER
         value: smtp
