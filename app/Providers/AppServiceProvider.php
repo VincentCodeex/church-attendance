@@ -27,7 +27,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
-        if (str_contains(request()->getHost(), 'ngrok')) {
+        if (
+            app()->isProduction()
+            || request()->header('X-Forwarded-Proto') === 'https'
+            || str_contains(request()->getHost(), 'ngrok')
+            || str_contains(request()->getHost(), 'onrender.com')
+        ) {
             URL::forceScheme('https');
         }
 
