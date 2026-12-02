@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\ParishController;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,10 +49,22 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
-            'canResetPassword' => Features::enabled(Features::resetPasswords()),
-            'status' => $request->session()->get('status'),
-        ]));
+        Fortify::loginView(function (Request $request) {
+            $controller = app(ParishController::class);
+            $state = $controller->getParishState();
+            $securityNotice = $request->session()->get('security_notice')
+                ?? ($request->query('expired') ? 'Your authenticated session has expired due to inactivity. Please log in again to continue.' : null)
+                ?? ($request->query('unauthenticated') ? 'Access Denied: Protected routes require an active authenticated session. Please sign in to continue.' : null)
+                ?? ($request->query('logged_out') ? 'You have been securely signed out.' : null);
+
+            return Inertia::render('auth/login', [
+                'initialData' => $state,
+                'admins' => $state['admins'] ?? [],
+                'securityNotice' => $securityNotice,
+                'canResetPassword' => Features::enabled(Features::resetPasswords()),
+                'status' => $request->session()->get('status'),
+            ]);
+        });
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
             'email' => $request->email,

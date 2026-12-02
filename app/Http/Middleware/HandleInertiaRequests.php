@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Spatie\Permission\Models\Permission;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -35,11 +36,39 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $authUser = null;
+
+        if ($user && $user->isActive()) {
+            $isSuper = $user->isSuperAdmin();
+            $permissions = $isSuper
+                ? Permission::all()->pluck('name')->values()->all()
+                : $user->getAllPermissions()->pluck('name')->values()->all();
+
+            $authUser = [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status ?? 'active',
+                'roles' => $user->getRoleNames()->values()->all(),
+                'permissions' => $permissions,
+                'isSuperAdmin' => $isSuper,
+                'adminId' => $user->admin_id,
+                'parishionerId' => $user->parishioner_id,
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $authUser,
+            ],
+            'flash' => [
+                'security_notice' => $request->session()->get('security_notice'),
+                'success' => $request->session()->get('success'),
+                'error' => $request->session()->get('error'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

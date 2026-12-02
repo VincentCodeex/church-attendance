@@ -1,4 +1,4 @@
-import { AdminUser, AttendanceRecord, LiturgicalSeason, MassCelebration, Parishioner } from '@/types/parish';
+import { AdminUser, AttendanceRecord, AuthUserProfile, LiturgicalSeason, MassCelebration, Parishioner, ParishPermission, ParishRole, RbacUser, ParishActivityLog, ParishNotification, ParishSystemSettings } from '@/types/parish';
 import { ParishState } from './parish-store';
 
 export async function fetchParishState(): Promise<ParishState> {
@@ -36,24 +36,45 @@ export async function apiAddParishioner(data: {
     pin?: string;
     email?: string;
     phone?: string;
-}): Promise<{ success: boolean; parishioner: Parishioner; state: ParishState }> {
+}): Promise<{
+    success: boolean;
+    parishioner: Parishioner;
+    state: ParishState;
+    verification_status?: string;
+    verification_message?: string;
+    verification_error?: string | null;
+}> {
     const res = await fetch('/api/parish/parishioners', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Add parishioner failed');
-    return res.json();
+    const json = await res.json();
+    if (!res.ok) {
+        const errorMsg = json.message || (json.errors ? Object.values(json.errors).flat().join(', ') : 'Add parishioner failed');
+        throw new Error(errorMsg);
+    }
+    return json;
 }
 
-export async function apiUpdateParishioner(id: string, data: Partial<Parishioner>): Promise<{ success: boolean; state: ParishState }> {
+export async function apiUpdateParishioner(id: string, data: Partial<Parishioner>): Promise<{
+    success: boolean;
+    state: ParishState;
+    verification_status?: string;
+    verification_message?: string;
+    verification_error?: string | null;
+}> {
     const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Update parishioner failed');
-    return res.json();
+    const json = await res.json();
+    if (!res.ok) {
+        const errorMsg = json.message || (json.errors ? Object.values(json.errors).flat().join(', ') : 'Update parishioner failed');
+        throw new Error(errorMsg);
+    }
+    return json;
 }
 
 export async function apiDeleteParishioner(id: string): Promise<{ success: boolean; state: ParishState }> {
@@ -65,13 +86,50 @@ export async function apiDeleteParishioner(id: string): Promise<{ success: boole
     return res.json();
 }
 
-export async function apiCreateMass(data: Omit<MassCelebration, 'id' | 'slots'>): Promise<{ success: boolean; massId: string; state: ParishState }> {
+export async function apiCreateMass(data: Partial<MassCelebration>): Promise<{ success: boolean; massId: string; state: ParishState }> {
     const res = await fetch('/api/parish/masses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error('Create mass failed');
+    return res.json();
+}
+
+export async function apiUpdateMass(massId: string, data: Partial<MassCelebration>): Promise<{ success: boolean; state: ParishState }> {
+    const res = await fetch(`/api/parish/masses/${encodeURIComponent(massId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error('Update mass failed');
+    return res.json();
+}
+
+export async function apiCompleteMass(massId: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/masses/${encodeURIComponent(massId)}/complete`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Complete mass failed');
+    return res.json();
+}
+
+export async function apiReopenMass(massId: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/masses/${encodeURIComponent(massId)}/reopen`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Reopen mass failed');
+    return res.json();
+}
+
+export async function apiDeleteMass(massId: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/masses/${encodeURIComponent(massId)}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Delete mass failed');
     return res.json();
 }
 
@@ -140,3 +198,442 @@ export async function apiSetLiturgicalSeason(
     if (!res.ok) throw new Error('Failed to update liturgical season in database');
     return res.json();
 }
+
+/**
+ * RBAC & Authentication API Calls
+ */
+
+export async function apiLogin(identifier: string, pin: string): Promise<{ success: boolean; user: AuthUserProfile; state: ParishState; message?: string }> {
+    const res = await fetch('/api/parish/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ identifier, pin }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Login failed. Please verify your email and PIN.');
+    }
+    return data;
+}
+
+export async function apiLogout(): Promise<{ success: boolean }> {
+    const res = await fetch('/api/parish/logout', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+    });
+    return res.json();
+}
+
+export async function apiGetRoles(): Promise<{ success: boolean; roles: ParishRole[] }> {
+    const res = await fetch('/api/parish/roles', {
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Failed to fetch roles');
+    return res.json();
+}
+
+export async function apiCreateRole(name: string, permissions: string[]): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch('/api/parish/roles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ name, permissions }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to create role');
+    return data;
+}
+
+export async function apiUpdateRolePermissions(roleId: number, permissions: string[]): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/roles/${roleId}/permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ permissions }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update role permissions');
+    return data;
+}
+
+export async function apiDeleteRole(roleId: number): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/roles/${roleId}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to delete role');
+    return data;
+}
+
+export async function apiGetPermissions(): Promise<{ success: boolean; permissions: ParishPermission[] }> {
+    const res = await fetch('/api/parish/permissions', {
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Failed to fetch permissions');
+    return res.json();
+}
+
+export async function apiCreatePermission(data: { name: string; category: string; module?: string }): Promise<{ success: boolean; state: ParishState }> {
+    const res = await fetch('/api/parish/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to create permission');
+    return result;
+}
+
+export async function apiUpdateUserRole(userId: string, role: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/users/${userId}/role`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ role }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update user role');
+    return data;
+}
+
+export async function apiCreateRbacAdmin(data: {
+    name: string;
+    email: string;
+    role: 'super_admin' | 'admin';
+    pin: string;
+    title?: string;
+}): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch('/api/parish/users/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to create administrator');
+    return result;
+}
+
+export async function apiArchiveParishioner(id: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/parishioners/${id}/archive`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to archive parishioner');
+    return data;
+}
+
+export async function apiRestoreParishioner(id: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/parishioners/${id}/restore`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to restore parishioner');
+    return data;
+}
+
+export async function apiUpdateAttendance(
+    id: string,
+    statusOrUpdates: string | Partial<AttendanceRecord>,
+    checkInTime?: string
+): Promise<{ success: boolean; state: ParishState }> {
+    const payload = typeof statusOrUpdates === 'string'
+        ? { status: statusOrUpdates, checkInTime }
+        : statusOrUpdates;
+    const res = await fetch(`/api/parish/attendance/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update attendance record');
+    return data;
+}
+
+export async function apiExcuseAttendance(parishionerId: string, massId?: string, reason?: string): Promise<{ success: boolean; state: ParishState }> {
+    const res = await fetch('/api/parish/attendance/excuse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ parishionerId, massId, reason }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to excuse attendance');
+    return data;
+}
+
+export async function apiReportAbsence(massId: string, reason?: string, parishionerId?: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch('/api/parish/attendance/report-absence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ massId, reason, parishionerId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to report absence');
+    return data;
+}
+
+export async function apiRevokeAbsence(massId: string, parishionerId?: string): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch('/api/parish/attendance/revoke-absence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ massId, parishionerId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to cancel absence');
+    return data;
+}
+
+export async function apiGetActivityLogs(): Promise<{ success: boolean; logs: ParishActivityLog[] }> {
+    const res = await fetch('/api/parish/activity-logs', {
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Failed to fetch activity logs');
+    return res.json();
+}
+
+export async function apiGetNotifications(): Promise<{ success: boolean; notifications: ParishNotification[] }> {
+    const res = await fetch('/api/parish/notifications', {
+        headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error('Failed to fetch notifications');
+    return res.json();
+}
+
+export async function apiMarkNotificationRead(id: string): Promise<{ success: boolean; state: ParishState }> {
+    const res = await fetch(`/api/parish/notifications/${id}/read`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error('Failed to mark notification read');
+    return data;
+}
+
+export async function apiSaveSettings(settings: Partial<ParishSystemSettings>): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch('/api/parish/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(settings),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to save settings');
+    return data;
+}
+
+// --- Automation & Email Management APIs ---
+
+export async function apiGetAutomationOverview(): Promise<import('@/types/parish').AutomationOverviewData> {
+    const res = await fetch('/api/parish/automation/overview', {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch automation overview');
+    return data;
+}
+
+export async function apiGetAutomationSettings(): Promise<{ status: string; settings: import('@/types/parish').AutomationSettingsRecord }> {
+    const res = await fetch('/api/parish/automation/settings', {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch automation settings');
+    return data;
+}
+
+export async function apiUpdateAutomationSettings(settings: Partial<import('@/types/parish').AutomationSettingsRecord>): Promise<{ status: string; message: string; settings: import('@/types/parish').AutomationSettingsRecord }> {
+    const res = await fetch('/api/parish/automation/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(settings),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to update automation settings');
+    return data;
+}
+
+export async function apiGetAutomationRecipients(): Promise<{ status: string; recipients: import('@/types/parish').AutomationRecipientRecord[] }> {
+    const res = await fetch('/api/parish/automation/recipients', {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch recipients');
+    return data;
+}
+
+export async function apiStoreAutomationRecipient(data: Partial<import('@/types/parish').AutomationRecipientRecord>): Promise<{ status: string; message: string; recipient: import('@/types/parish').AutomationRecipientRecord }> {
+    const res = await fetch('/api/parish/automation/recipients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || 'Failed to add recipient');
+    return result;
+}
+
+export async function apiUpdateAutomationRecipient(id: number, data: Partial<import('@/types/parish').AutomationRecipientRecord>): Promise<{ status: string; message: string; recipient: import('@/types/parish').AutomationRecipientRecord }> {
+    const res = await fetch(`/api/parish/automation/recipients/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || 'Failed to update recipient');
+    return result;
+}
+
+export async function apiDeleteAutomationRecipient(id: number): Promise<{ status: string; message: string }> {
+    const res = await fetch(`/api/parish/automation/recipients/${id}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.message || 'Failed to delete recipient');
+    return result;
+}
+
+export async function apiGetEmailLogs(params?: {
+    search?: string;
+    status?: string;
+    type?: string;
+    page?: number;
+    per_page?: number;
+}): Promise<{ status: string; logs: { data: import('@/types/parish').EmailLogRecord[]; total: number; current_page: number; last_page: number; per_page: number } }> {
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.status) searchParams.set('status', params.status);
+    if (params?.type) searchParams.set('type', params.type);
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.per_page) searchParams.set('per_page', String(params.per_page));
+
+    const res = await fetch(`/api/parish/automation/email-logs?${searchParams.toString()}`, {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch email history');
+    return data;
+}
+
+export async function apiTriggerReport(reportType: 'daily' | 'weekly' | 'monthly', date?: string): Promise<{ status: string; message: string; recipients_count: number }> {
+    const res = await fetch('/api/parish/automation/trigger-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ report_type: reportType, date }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to trigger report');
+    return data;
+}
+
+export async function apiSendTestEmail(email?: string): Promise<{ status: string; message: string; log_id?: number }> {
+    const res = await fetch('/api/parish/automation/test-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to send test email');
+    return data;
+}
+
+export async function apiCheckSmtpStatus(): Promise<{ status: string; smtp: import('@/types/parish').SmtpDiagnosticInfo }> {
+    const res = await fetch('/api/parish/automation/smtp-status', {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to check SMTP status');
+    return data;
+}
+
+export async function apiUpdateSmtpConfig(config: {
+    mailer: string;
+    host?: string;
+    port?: number;
+    encryption?: string;
+    username?: string;
+    password?: string;
+    from_address?: string;
+    from_name?: string;
+}): Promise<{ status: string; message: string; smtp: import('@/types/parish').SmtpDiagnosticInfo }> {
+    const res = await fetch('/api/parish/automation/smtp-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(config),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to update SMTP settings');
+    return data;
+}
+
+// --- Parishioner Email Verification APIs ---
+
+export async function apiResendVerification(id: string): Promise<{ success: boolean; status: string; message: string; error?: string | null; parishioner: Partial<import('@/types/parish').Parishioner> }> {
+    const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(id)}/resend-verification`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to resend verification email');
+    return data;
+}
+
+export async function apiCorrectEmail(id: string, email: string): Promise<{ success: boolean; status: string; message: string; error?: string | null; parishioner: Partial<import('@/types/parish').Parishioner> }> {
+    const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(id)}/correct-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || (data.errors?.email ? data.errors.email[0] : 'Failed to update email'));
+    return data;
+}
+
+export async function apiGetVerificationStatus(id: string): Promise<{ success: boolean; status: any }> {
+    const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(id)}/verification-status`, {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to fetch verification status');
+    return data;
+}
+
+export async function apiVerifyCode(code: string, id?: string, email?: string): Promise<{ success: boolean; result: string; message: string; parishioner?: Partial<import('@/types/parish').Parishioner> }> {
+    const res = await fetch('/api/parish/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ code, id, email }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Verification failed');
+    return data;
+}
+
+export async function apiVerifyMyEmailCode(code: string): Promise<{ success: boolean; result: string; message: string; parishioner?: Partial<import('@/types/parish').Parishioner> }> {
+    const res = await fetch('/api/parish/my-email/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ code }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        const msg = data.message || (data.errors?.code ? data.errors.code[0] : 'Invalid or expired verification code');
+        throw new Error(msg);
+    }
+    return data;
+}
+
+export async function apiResendMyVerificationEmail(): Promise<{ success: boolean; status: string; message: string; parishioner?: Partial<import('@/types/parish').Parishioner> }> {
+    const res = await fetch('/api/parish/my-email/resend-verification', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Unable to resend verification code');
+    return data;
+}
+
+
+
+
+

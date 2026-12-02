@@ -10,7 +10,9 @@ class AttendanceRecord extends Model
     use HasFactory;
 
     protected $table = 'attendance_records';
+
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -27,6 +29,7 @@ class AttendanceRecord extends Model
         'date',
         'status',
         'method',
+        'notes',
     ];
 
     protected $casts = [

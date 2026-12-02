@@ -1,4 +1,4 @@
-import { AdminUser, AttendanceRecord, GKK, LiturgicalSeason, MassCelebration, PARISH_ZONES_AND_GKKS, Parishioner } from '@/types/parish';
+import { AdminUser, AttendanceRecord, AuthUserProfile, GKK, LiturgicalSeason, MassCelebration, PARISH_ZONES_AND_GKKS, Parishioner, ParishPermission, ParishRole, RbacUser, ParishActivityLog, ParishNotification, ParishSystemSettings } from '@/types/parish';
 
 export const DEFAULT_ADMINS: AdminUser[] = [
     {
@@ -34,13 +34,15 @@ export const DEFAULT_MASSES: MassCelebration[] = [
         language: 'Cebuano',
         typeBadge: 'SUNDAY MASS',
         slots: [
-            { ministry: 'Altar Server', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Choir', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Lector & Commentator', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Extraordinary Minister (Lourdes)', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Sound & Media AV', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'SocCom', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'Pianist & Organist', requiredCount: 1, assignedMemberIds: [] },
+            { ministry: 'Altar Server', requiredCount: 5, assignedMemberIds: [] },
+            { ministry: 'Choir', requiredCount: 12, assignedMemberIds: [] },
+            { ministry: 'Lector & Commentator', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'LML', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Lourdes', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Usher', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'Sound & Media AV', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'SocCom', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'Pianist & Organist', requiredCount: 2, assignedMemberIds: [] },
         ],
     },
     {
@@ -53,13 +55,15 @@ export const DEFAULT_MASSES: MassCelebration[] = [
         language: 'English/Cebuano',
         typeBadge: 'SUNDAY MASS',
         slots: [
-            { ministry: 'Altar Server', requiredCount: 3, assignedMemberIds: [] },
-            { ministry: 'Choir', requiredCount: 4, assignedMemberIds: [] },
-            { ministry: 'Lector & Commentator', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Extraordinary Minister (Lourdes)', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Sound & Media AV', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'SocCom', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'Pianist & Organist', requiredCount: 1, assignedMemberIds: [] },
+            { ministry: 'Altar Server', requiredCount: 5, assignedMemberIds: [] },
+            { ministry: 'Choir', requiredCount: 12, assignedMemberIds: [] },
+            { ministry: 'Lector & Commentator', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'LML', requiredCount: 12, assignedMemberIds: [] },
+            { ministry: 'Lourdes', requiredCount: 8, assignedMemberIds: [] },
+            { ministry: 'Usher', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Sound & Media AV', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'SocCom', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'Pianist & Organist', requiredCount: 2, assignedMemberIds: [] },
         ],
     },
     {
@@ -72,13 +76,15 @@ export const DEFAULT_MASSES: MassCelebration[] = [
         language: 'English/Tagalog',
         typeBadge: 'YOUTH MASS',
         slots: [
-            { ministry: 'Altar Server', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Choir', requiredCount: 3, assignedMemberIds: [] },
-            { ministry: 'Lector & Commentator', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Extraordinary Minister (Lourdes)', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Sound & Media AV', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'SocCom', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'Pianist & Organist', requiredCount: 1, assignedMemberIds: [] },
+            { ministry: 'Altar Server', requiredCount: 5, assignedMemberIds: [] },
+            { ministry: 'Choir', requiredCount: 12, assignedMemberIds: [] },
+            { ministry: 'Lector & Commentator', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'LML', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Lourdes', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Usher', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'Sound & Media AV', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'SocCom', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'Pianist & Organist', requiredCount: 2, assignedMemberIds: [] },
         ],
     },
     {
@@ -91,13 +97,15 @@ export const DEFAULT_MASSES: MassCelebration[] = [
         language: 'Cebuano',
         typeBadge: 'ANTICIPATED MASS',
         slots: [
-            { ministry: 'Altar Server', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Choir', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Lector & Commentator', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Extraordinary Minister (Lourdes)', requiredCount: 2, assignedMemberIds: [] },
-            { ministry: 'Sound & Media AV', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'SocCom', requiredCount: 1, assignedMemberIds: [] },
-            { ministry: 'Pianist & Organist', requiredCount: 1, assignedMemberIds: [] },
+            { ministry: 'Altar Server', requiredCount: 5, assignedMemberIds: [] },
+            { ministry: 'Choir', requiredCount: 12, assignedMemberIds: [] },
+            { ministry: 'Lector & Commentator', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'LML', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Lourdes', requiredCount: 6, assignedMemberIds: [] },
+            { ministry: 'Usher', requiredCount: 3, assignedMemberIds: [] },
+            { ministry: 'Sound & Media AV', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'SocCom', requiredCount: 2, assignedMemberIds: [] },
+            { ministry: 'Pianist & Organist', requiredCount: 2, assignedMemberIds: [] },
         ],
     },
 ];
@@ -115,6 +123,13 @@ export interface ParishState {
     attendances: AttendanceRecord[];
     activeMassId: string;
     liturgicalSeason?: LiturgicalSeason;
+    currentUser?: AuthUserProfile | null;
+    roles?: ParishRole[];
+    permissionsList?: ParishPermission[];
+    rbacUsers?: RbacUser[];
+    activityLogs?: ParishActivityLog[];
+    notifications?: ParishNotification[];
+    systemSettings?: ParishSystemSettings;
 }
 
 export function loadParishState(initialData?: ParishState): ParishState {
@@ -143,6 +158,12 @@ export function loadParishState(initialData?: ParishState): ParishState {
             if (parsed.admins && parsed.parishioners && parsed.masses) {
                 if (!parsed.liturgicalSeason) parsed.liturgicalSeason = 'Ordinary Time';
                 if (!parsed.gkks) parsed.gkks = DEFAULT_GKKS;
+                const upcoming = (parsed.masses as MassCelebration[]).filter((m) => !m.isCompleted);
+                if (upcoming.length === 0) {
+                    parsed.activeMassId = '';
+                } else if (!upcoming.some((m) => m.id === parsed.activeMassId)) {
+                    parsed.activeMassId = upcoming[0].id;
+                }
                 return parsed;
             }
         }
@@ -189,6 +210,18 @@ export function resetParishState(): ParishState {
     return initialState;
 }
 
+export function clearParishSession(): void {
+    if (typeof window !== 'undefined') {
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+            sessionStorage.clear();
+            localStorage.setItem('parish_session_event', JSON.stringify({ type: 'logout', timestamp: Date.now() }));
+        } catch {
+            // Storage access error
+        }
+    }
+}
+
 /**
  * Play authentic Liturgical Sanctuary Bell sound using Web Audio API
  */
@@ -222,3 +255,42 @@ export function playSanctuaryChime(): void {
         // Audio playback error or user gesture required
     }
 }
+
+/**
+ * Calculate the exact millisecond timestamp when a scheduled mass concludes or passes.
+ * Default duration: 0 minutes (exact scheduled start/celebration time).
+ */
+export function getMassEndTimestamp(dateStr: string, timeStr: string, durationMinutes = 0): number {
+    if (!dateStr || !timeStr) return 0;
+    const match = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) {
+        const fallback = new Date(`${dateStr} ${timeStr}`).getTime();
+        return isNaN(fallback) ? 0 : fallback + durationMinutes * 60 * 1000;
+    }
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const ampm = match[3].toUpperCase();
+    if (ampm === 'PM' && hours < 12) hours += 12;
+    if (ampm === 'AM' && hours === 12) hours = 0;
+
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return 0;
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    const d = parseInt(parts[2], 10);
+
+    const date = new Date(y, m, d, hours, minutes, 0, 0);
+    return date.getTime() + durationMinutes * 60 * 1000;
+}
+
+/**
+ * Checks if a mass celebration has already concluded in real time.
+ * When laptop / system time is past the scheduled mass time, returns true.
+ */
+export function isMassConcluded(mass: { date: string; time: string; isCompleted?: boolean }, durationMinutes = 0): boolean {
+    if (mass.isCompleted) return true;
+    const endTimestamp = getMassEndTimestamp(mass.date, mass.time, durationMinutes);
+    if (!endTimestamp) return false;
+    return Date.now() >= endTimestamp;
+}
+

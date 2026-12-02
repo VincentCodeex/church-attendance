@@ -10,7 +10,9 @@ class Admin extends Model
     use HasFactory;
 
     protected $table = 'admins';
+
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [

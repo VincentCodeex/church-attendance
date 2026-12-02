@@ -194,9 +194,52 @@ select:-webkit-autofill {
         @apply border-border;
     }
 
+    html, body {
+        overflow-x: hidden;
+        max-width: 100vw;
+    }
+
     body {
         @apply bg-background text-foreground;
     }
 }
+
+/* Liturgical Festive Keyframes & Animations */
+@keyframes liturgicalTwinkle {
+    0%, 100% { opacity: 0.3; transform: scale(0.9); }
+    50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes liturgicalGlow {
+    0%, 100% { filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.4)); }
+    50% { filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.8)); }
+}
+
+@keyframes parishShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(200%); }
+}
+
+@keyframes parishFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+}
+
+.animate-liturgical-twinkle {
+    animation: liturgicalTwinkle 3s ease-in-out infinite;
+}
+
+.animate-liturgical-glow {
+    animation: liturgicalGlow 2.5s ease-in-out infinite;
+}
+
+.animate-parish-shimmer {
+    animation: parishShimmer 1.8s ease-in-out infinite;
+}
+
+.animate-parish-float {
+    animation: parishFloat 4s ease-in-out infinite;
+}
+
 
 

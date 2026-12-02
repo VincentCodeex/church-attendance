@@ -17,12 +17,14 @@ interface PastoralReportProps {
     masses: MassCelebration[];
     parishioners: Parishioner[];
     attendances: AttendanceRecord[];
+    canExportReports?: boolean;
 }
 
 export const PastoralReport: React.FC<PastoralReportProps> = ({
     masses,
     parishioners,
     attendances,
+    canExportReports = true,
 }) => {
     const [selectedPeriod, setSelectedPeriod] = useState('Current Week (24th Sunday)');
 
@@ -37,7 +39,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
     const lateScore = totalAttendances > 0 ? Math.round((lateCount / totalAttendances) * 100) : 9;
 
     // Attendance by Zone (Zone 1 through Zone 5)
-    const zones: ZoneType[] = [
+    const zones: string[] = [
         'Zone 1',
         'Zone 2',
         'Zone 3',
@@ -95,15 +97,17 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={handleExportCSV}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-colors"
-                    >
-                        <FileSpreadsheet className="size-4 text-emerald-600" />
-                        <span>Export CSV Log</span>
-                    </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                    {canExportReports && (
+                        <button
+                            type="button"
+                            onClick={handleExportCSV}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-colors"
+                        >
+                            <FileSpreadsheet className="size-4 text-emerald-600" />
+                            <span>Export CSV Log</span>
+                        </button>
+                    )}
 
                     <button
                         type="button"
@@ -117,13 +121,13 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
             </div>
 
             {/* Punctuality KPI Hero Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
                     <div>
                         <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
                             Sanctuary Duty Compliance
                         </span>
-                        <h3 className="text-2xl font-black text-slate-900 font-serif mt-1">
+                        <h3 className="text-xl sm:text-2xl font-black text-slate-900 font-serif mt-1">
                             Overall Punctuality Score: {punctualityScore}%
                         </h3>
                         <p className="text-xs text-slate-500">
@@ -132,7 +136,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                     </div>
 
                     {/* Score Bar Breakdown */}
-                    <div className="flex items-center gap-4 text-xs">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-around sm:justify-end gap-3 sm:gap-4 text-xs">
                         <div className="text-center">
                             <span className="block text-2xl font-black text-emerald-600 font-mono">
                                 {punctualityScore}%
@@ -142,7 +146,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                             </span>
                         </div>
 
-                        <div className="h-10 w-px bg-slate-200" />
+                        <div className="h-10 w-px bg-slate-200 hidden sm:block" />
 
                         <div className="text-center">
                             <span className="block text-2xl font-black text-amber-600 font-mono">
@@ -153,7 +157,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                             </span>
                         </div>
 
-                        <div className="h-10 w-px bg-slate-200" />
+                        <div className="h-10 w-px bg-slate-200 hidden sm:block" />
 
                         <div className="text-center">
                             <span className="block text-2xl font-black text-rose-600 font-mono">
@@ -262,7 +266,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
             </div>
 
             {/* Official Parish Bulletin Printable Summary Section */}
-            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-xs text-slate-700 space-y-3">
+            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 sm:p-6 text-xs text-slate-700 space-y-3">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                     <div>
                         <h5 className="font-bold text-slate-900 text-sm font-serif">

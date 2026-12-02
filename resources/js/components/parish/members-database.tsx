@@ -11,33 +11,102 @@ import {
     Search,
     Shield,
     ShieldCheck,
+    ShieldAlert,
     UserCheck,
     UserPlus,
     Users,
     X,
+    Edit2,
+    Trash2,
+    Archive,
+    RotateCcw,
+    AlertCircle,
+    Check,
+    CheckCircle2,
+    AlertTriangle,
+    Clock,
+    Send,
+    RefreshCw,
+    MailCheck,
+    ExternalLink,
+    Copy,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { MinistryType, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
+import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVerifyCode } from '@/lib/parish-api';
 
 interface MembersDatabaseProps {
     parishioners: Parishioner[];
     onAddParishioner: (newMember: Parishioner) => void;
     onUpdateParishioner: (updated: Parishioner) => void;
+    onDeleteParishioner?: (id: string) => void;
+    onArchiveParishioner?: (id: string) => void;
+    onRestoreParishioner?: (id: string) => void;
+    userPermissions?: string[];
+    isSuperAdmin?: boolean;
+    canCreateParishioner?: boolean;
+    canEditParishioner?: boolean;
+    canDeleteParishioner?: boolean;
+    canArchiveParishioner?: boolean;
+    canRestoreParishioner?: boolean;
+    canViewParishioners?: boolean;
 }
 
 export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     parishioners,
     onAddParishioner,
     onUpdateParishioner,
+    onDeleteParishioner,
+    onArchiveParishioner,
+    onRestoreParishioner,
+    userPermissions = [],
+    isSuperAdmin = false,
+    canCreateParishioner,
+    canEditParishioner,
+    canDeleteParishioner,
+    canArchiveParishioner,
+    canRestoreParishioner,
+    canViewParishioners,
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedZone, setSelectedZone] = useState<string>('All');
     const [selectedGkk, setSelectedGkk] = useState<string>('All');
     const [selectedMinistry, setSelectedMinistry] = useState<string>('All');
+    const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Archived'>('All');
     const [viewingIdCard, setViewingIdCard] = useState<Parishioner | null>(null);
     const [showAddModal, setShowAddModal] = useState(false);
+    const [editingMember, setEditingMember] = useState<Parishioner | null>(null);
+    const [deletingMember, setDeletingMember] = useState<Parishioner | null>(null);
 
-    // Zones (Covered exclusively Zone 1 to 5)
+    // Permissions check
+    const canRegister =
+        canCreateParishioner !== undefined
+            ? canCreateParishioner
+            : (isSuperAdmin || userPermissions.includes('create-parishioner') || userPermissions.includes('create members'));
+    const canEdit =
+        canEditParishioner !== undefined
+            ? canEditParishioner
+            : (isSuperAdmin || userPermissions.includes('edit-parishioner') || userPermissions.includes('edit members'));
+    const canDelete =
+        canDeleteParishioner !== undefined
+            ? canDeleteParishioner
+            : (isSuperAdmin || userPermissions.includes('delete-parishioner') || userPermissions.includes('delete members'));
+    const canArchive =
+        canArchiveParishioner !== undefined
+            ? canArchiveParishioner
+            : (isSuperAdmin || userPermissions.includes('archive members') || userPermissions.includes('delete-parishioner') || userPermissions.includes('delete members'));
+    const canRestore =
+        canRestoreParishioner !== undefined
+            ? canRestoreParishioner
+            : (isSuperAdmin || userPermissions.includes('restore members') || userPermissions.includes('create-parishioner') || userPermissions.includes('create members'));
+    const canPrintPass =
+        isSuperAdmin ||
+        userPermissions.includes('print-parishioner-pass') ||
+        userPermissions.includes('view-parishioners-database') ||
+        canRegister ||
+        canEdit;
+
+    // Zones
     const zones: ZoneType[] = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5'];
 
     // New Member Form State
@@ -46,14 +115,217 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [newGkk, setNewGkk] = useState<string>(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
     const [newMinistry, setNewMinistry] = useState<MinistryType>('Altar Server');
     const [newEmail, setNewEmail] = useState('');
-    const [newPhone, setNewPhone] = useState('0917-');
+    const [newPhone, setNewPhone] = useState('');
     const [newPin, setNewPin] = useState('');
+    const [formError, setFormError] = useState<string | null>(null);
+
+    // Edit Member Form State
+    const [editName, setEditName] = useState('');
+    const [editZone, setEditZone] = useState<ZoneType>('Zone 1');
+    const [editGkk, setEditGkk] = useState('');
+    const [editMinistry, setEditMinistry] = useState<MinistryType>('Altar Server');
+    const [editEmail, setEditEmail] = useState('');
+    const [editPhone, setEditPhone] = useState('');
+    const [editPin, setEditPin] = useState('');
+
+    // Email Verification Handlers & State
+    const [statusMember, setStatusMember] = useState<Parishioner | null>(null);
+    const [correctingMember, setCorrectingMember] = useState<Parishioner | null>(null);
+    const [correctedEmailInput, setCorrectedEmailInput] = useState('');
+    const [correctEmailError, setCorrectEmailError] = useState<string | null>(null);
+    const [isCorrecting, setIsCorrecting] = useState(false);
+    const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+    const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+    const [isDirectVerifying, setIsDirectVerifying] = useState(false);
+    const [copiedCode, setCopiedCode] = useState(false);
+
+    const handleCopyCode = (code: string) => {
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(code);
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 2000);
+    };
+
+    const handleDirectVerify = async (p: Parishioner) => {
+        setIsDirectVerifying(true);
+        try {
+            const codeToVerify = p.emailVerificationToken || '';
+            const res = await apiVerifyCode(codeToVerify, p.id, p.email);
+            if (res.success) {
+                const nowIso = new Date().toISOString();
+                const updated: Parishioner = {
+                    ...p,
+                    emailVerificationStatus: 'verified',
+                    emailVerifiedAt: nowIso,
+                    emailVerifiedAddress: p.email,
+                    emailVerificationToken: undefined,
+                    emailDeliveryError: undefined,
+                    emailDeliveryFailedAt: undefined,
+                };
+                onUpdateParishioner(updated);
+                if (statusMember && statusMember.id === p.id) {
+                    setStatusMember(updated);
+                }
+                setBannerMessage({
+                    type: 'success',
+                    text: `Email ownership for ${p.name} (${p.email}) verified successfully!`,
+                });
+            } else {
+                setBannerMessage({
+                    type: 'error',
+                    text: res.message || 'Verification could not be completed.',
+                });
+            }
+        } catch (err: any) {
+            setBannerMessage({
+                type: 'error',
+                text: err.message || 'Direct verification failed.',
+            });
+        } finally {
+            setIsDirectVerifying(false);
+        }
+    };
+
+    const isVerificationExpired = (p: Parishioner): boolean => {
+        if (p.emailVerificationStatus === 'verified') return false;
+        if (p.emailVerificationStatus === 'expired') return true;
+        if (!p.emailVerificationSentAt) return false;
+        const sentDate = new Date(p.emailVerificationSentAt).getTime();
+        const now = Date.now();
+        const fortyEightHours = 48 * 60 * 60 * 1000;
+        return (now - sentDate) > fortyEightHours;
+    };
+
+    const handleOpenStatusModal = (p: Parishioner) => {
+        setStatusMember(p);
+    };
+
+    const handleOpenCorrectModal = (p: Parishioner) => {
+        setCorrectingMember(p);
+        setCorrectedEmailInput(p.email || '');
+        setCorrectEmailError(null);
+    };
+
+    const handleResendVerification = async (p: Parishioner) => {
+        setActionLoadingId(p.id);
+        try {
+            const res = await apiResendVerification(p.id);
+            if (res.parishioner) {
+                const updated: Parishioner = {
+                    ...p,
+                    ...res.parishioner,
+                    emailVerificationStatus: (res.parishioner.emailVerificationStatus as any) || 'pending',
+                    emailVerificationSentAt: res.parishioner.emailVerificationSentAt || new Date().toISOString(),
+                };
+                onUpdateParishioner(updated);
+                if (statusMember && statusMember.id === p.id) {
+                    setStatusMember(updated);
+                }
+            }
+            setBannerMessage({
+                type: res.status === 'delivery_failed' ? 'error' : 'success',
+                text: res.message || `Verification link sent to ${p.email}`,
+            });
+        } catch (err: any) {
+            setBannerMessage({
+                type: 'error',
+                text: err.message || 'Failed to resend verification email.',
+            });
+        } finally {
+            setActionLoadingId(null);
+        }
+    };
+
+    const handleSubmitCorrectEmail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!correctingMember) return;
+        setCorrectEmailError(null);
+
+        const clean = correctedEmailInput.trim().toLowerCase();
+        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i;
+        if (!clean || !emailRegex.test(clean)) {
+            setCorrectEmailError('Please enter a valid, complete email address.');
+            return;
+        }
+
+        setIsCorrecting(true);
+        try {
+            const res = await apiCorrectEmail(correctingMember.id, clean);
+            const updated: Parishioner = {
+                ...correctingMember,
+                email: clean,
+                emailVerificationStatus: (res.parishioner?.emailVerificationStatus as any) || 'pending',
+                emailVerificationSentAt: res.parishioner?.emailVerificationSentAt || new Date().toISOString(),
+                emailDeliveryFailedAt: undefined,
+                emailDeliveryError: undefined,
+                emailVerifiedAt: undefined,
+                emailVerifiedAddress: undefined,
+            };
+            onUpdateParishioner(updated);
+            if (statusMember && statusMember.id === correctingMember.id) {
+                setStatusMember(updated);
+            }
+            setCorrectingMember(null);
+            setBannerMessage({
+                type: res.status === 'delivery_failed' ? 'error' : 'success',
+                text: res.message || `Email corrected to ${clean} and verification email sent.`,
+            });
+        } catch (err: any) {
+            setCorrectEmailError(err.message || 'Failed to update email address.');
+        } finally {
+            setIsCorrecting(false);
+        }
+    };
+
+    const renderVerificationBadge = (p: Parishioner) => {
+        const isExpired = isVerificationExpired(p);
+        const status = p.emailVerificationStatus || 'pending';
+
+        if (status === 'verified') {
+            return (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <CheckCircle2 className="size-3 text-emerald-600 shrink-0" />
+                    <span>Verified</span>
+                </span>
+            );
+        }
+
+        if (status === 'delivery_failed') {
+            return (
+                <span
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200"
+                    title={p.emailDeliveryError || 'SMTP delivery rejected or unreachable'}
+                >
+                    <AlertTriangle className="size-3 text-rose-600 shrink-0" />
+                    <span>Delivery Failed</span>
+                </span>
+            );
+        }
+
+        if (isExpired || status === 'expired') {
+            return (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-300">
+                    <Clock className="size-3 text-slate-500 shrink-0" />
+                    <span>Expired</span>
+                </span>
+            );
+        }
+
+        return (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-300">
+                <Clock className="size-3 text-amber-600 shrink-0" />
+                <span>Pending Verification</span>
+            </span>
+        );
+    };
 
     const ministries: MinistryType[] = [
         'Altar Server',
         'Choir',
         'Lector & Commentator',
-        'Extraordinary Minister (Lourdes)',
+        'LML',
+        'Lourdes',
+        'Usher',
         'Sound & Media AV',
         'SocCom',
         'Pianist & Organist',
@@ -67,10 +339,72 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         }
     };
 
+    const handleOpenAddModal = () => {
+        setFormError(null);
+        setNewName('');
+        setNewPin('');
+        setNewEmail('');
+        setNewPhone('');
+        setNewZone('Zone 1');
+        setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
+        setNewMinistry('Altar Server');
+        setShowAddModal(true);
+    };
+
+    const handleOpenEdit = (p: Parishioner) => {
+        setEditingMember(p);
+        setEditName(p.name);
+        setEditZone(p.zone);
+        setEditGkk(p.gkk || PARISH_ZONES_AND_GKKS[p.zone]?.[0] || '');
+        setEditMinistry(p.ministry);
+        setEditEmail(p.email || '');
+        setEditPhone(p.phone || '');
+        setEditPin(p.pin || '');
+    };
+
+    const handleSaveEdit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingMember) return;
+        const emailChanged = editEmail.trim().toLowerCase() !== (editingMember.email || '').toLowerCase();
+        const updated: Parishioner = {
+            ...editingMember,
+            name: editName,
+            zone: editZone,
+            gkk: editGkk,
+            ministry: editMinistry,
+            email: editEmail.trim().toLowerCase(),
+            phone: editPhone,
+            pin: editPin,
+            ...(emailChanged
+                ? {
+                      emailVerificationStatus: 'pending',
+                      emailVerificationSentAt: new Date().toISOString(),
+                      emailDeliveryFailedAt: undefined,
+                      emailDeliveryError: undefined,
+                      emailVerifiedAt: undefined,
+                      emailVerifiedAddress: undefined,
+                  }
+                : {}),
+        };
+        onUpdateParishioner(updated);
+        setEditingMember(null);
+        if (emailChanged) {
+            setBannerMessage({
+                type: 'info',
+                text: `Parishioner email updated to ${editEmail}. Verification reset to Pending and fresh verification link dispatched.`,
+            });
+        }
+    };
+
     const filtered = parishioners
         .filter((p) => (selectedZone === 'All' ? true : p.zone === selectedZone))
         .filter((p) => (selectedGkk === 'All' ? true : p.gkk === selectedGkk))
         .filter((p) => (selectedMinistry === 'All' ? true : p.ministry === selectedMinistry))
+        .filter((p) => {
+            if (statusFilter === 'Active') return p.isActive !== false;
+            if (statusFilter === 'Archived') return p.isActive === false;
+            return true;
+        })
         .filter((p) =>
             searchQuery
                 ? p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -82,27 +416,98 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
     const handleCreateMember = (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError(null);
+
+        const trimmedName = newName.trim();
+        const trimmedGkk = (newGkk || '').trim();
+        const cleanPin = newPin.replace(/\D/g, '');
+        const cleanPhone = newPhone.replace(/\D/g, '');
+        const cleanEmail = newEmail.trim().toLowerCase();
+
+        // 1. No blank fields check
+        if (!trimmedName) {
+            setFormError('Full Name is required and cannot be blank.');
+            return;
+        }
+        if (!newZone) {
+            setFormError('Pastoral Zone is required and cannot be blank.');
+            return;
+        }
+        if (!trimmedGkk) {
+            setFormError('GKK Chapel Community is required and cannot be blank.');
+            return;
+        }
+        if (!newMinistry) {
+            setFormError('Primary Ministry is required and cannot be blank.');
+            return;
+        }
+
+        // 2. 4-digit PIN check (always required, strictly 4 digits)
+        if (!cleanPin) {
+            setFormError('4-Digit Kiosk PIN is required and cannot be left blank.');
+            return;
+        }
+        if (cleanPin.length !== 4) {
+            setFormError(`Kiosk PIN must be exactly 4 numeric digits (currently ${cleanPin.length} digits). Example: 1917.`);
+            return;
+        }
+
+        // 3. 11-digit phone number check (always required, strictly 11 digits starting with 09)
+        if (!cleanPhone) {
+            setFormError('11-digit mobile phone number is required and cannot be left blank.');
+            return;
+        }
+        if (cleanPhone.length !== 11) {
+            setFormError(`Contact phone must be exactly 11 digits (currently ${cleanPhone.length} digits). Example: 09171234567.`);
+            return;
+        }
+        if (!cleanPhone.startsWith('09')) {
+            setFormError('Phone number must start with 09 (Philippine 11-digit mobile standard, e.g. 09171234567).');
+            return;
+        }
+
+        // 4. Valid email address check
+        if (!cleanEmail) {
+            setFormError('Email address is required and cannot be left blank.');
+            return;
+        }
+        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i;
+        if (!emailRegex.test(cleanEmail)) {
+            setFormError('Please enter a valid, complete email address (e.g. maria.santos@gmail.com).');
+            return;
+        }
+
         const nextNum = parishioners.length + 1;
         const newMember: Parishioner = {
             id: `par-${Date.now()}`,
             memberId: `FAT-2026-${String(nextNum).padStart(3, '0')}`,
-            name: newName,
-            pin: newPin || `${1000 + nextNum}`,
+            name: trimmedName,
+            pin: cleanPin,
             zone: newZone,
-            gkk: newGkk || PARISH_ZONES_AND_GKKS[newZone][0],
+            gkk: trimmedGkk,
             ministry: newMinistry,
-            email: newEmail || `${newName.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-            phone: newPhone,
+            email: cleanEmail,
+            phone: cleanPhone,
             isActive: true,
             joinDate: new Date().toISOString().split('T')[0],
+            emailVerificationStatus: 'pending',
+            emailVerificationSentAt: new Date().toISOString(),
         };
 
         onAddParishioner(newMember);
         setShowAddModal(false);
+        setFormError(null);
         setNewName('');
         setNewPin('');
         setNewEmail('');
-        setNewPhone('0917-');
+        setNewPhone('');
+        setNewZone('Zone 1');
+        setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
+        setNewMinistry('Altar Server');
+        setBannerMessage({
+            type: 'info',
+            text: `Registration recorded for ${trimmedName}. A 48-hour secure verification email is being dispatched to ${cleanEmail}. Verification is Pending until confirmed by parishioner.`,
+        });
     };
 
     const handlePrintId = () => {
@@ -118,24 +523,53 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         Parishioner Directory &amp; Pastoral Roster
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Official parish registry across 5 pastoral zones &amp; 24 GKK communities &bull; MySQL backed
+                        Official parish registry across 5 pastoral zones &amp; 24 GKK communities &bull; MySQL backed &bull; Real SMTP Email Verification
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => setShowAddModal(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all"
-                >
-                    <UserPlus className="size-4" />
-                    <span>Register New Parishioner</span>
-                </button>
+                {canRegister && (
+                    <button
+                        type="button"
+                        onClick={handleOpenAddModal}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all cursor-pointer"
+                    >
+                        <UserPlus className="size-4" />
+                        <span>Register New Parishioner</span>
+                    </button>
+                )}
             </div>
+
+            {/* Notification Banner */}
+            {bannerMessage && (
+                <div
+                    className={`rounded-2xl p-4 text-xs flex items-center justify-between gap-3 animate-in fade-in ${
+                        bannerMessage.type === 'success'
+                            ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                            : bannerMessage.type === 'error'
+                            ? 'bg-rose-50 border border-rose-200 text-rose-800'
+                            : 'bg-indigo-50 border border-indigo-200 text-indigo-800'
+                    }`}
+                >
+                    <div className="flex items-center gap-2.5">
+                        {bannerMessage.type === 'success' && <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />}
+                        {bannerMessage.type === 'error' && <AlertCircle className="size-4 text-rose-600 shrink-0" />}
+                        {bannerMessage.type === 'info' && <Clock className="size-4 text-indigo-600 shrink-0" />}
+                        <span className="font-medium">{bannerMessage.text}</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setBannerMessage(null)}
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                        <X className="size-4" />
+                    </button>
+                </div>
+            )}
 
             {/* Filter Bar */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
                 {/* Search */}
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-[200px]">
                     <Search className="absolute left-3 top-3 size-4 text-slate-500" />
                     <input
                         type="text"
@@ -147,82 +581,98 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                     />
                 </div>
 
-                {/* Zone Filter */}
-                <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                        Zone:
-                    </label>
-                    <select
-                        value={selectedZone}
-                        onChange={(e) => {
-                            setSelectedZone(e.target.value);
-                            setSelectedGkk('All');
-                        }}
-                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                        className="rounded-xl border border-slate-300 !bg-white px-3 py-2 text-xs font-medium !text-black focus:border-[#340299] focus:outline-hidden"
-                    >
-                        <option value="All">All Zones (1-5)</option>
-                        {zones.map((z) => (
-                            <option key={z} value={z}>
-                                {z}
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                {/* Filter Dropdowns */}
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    {/* Status filter: All, Active, Archived */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Status:
+                        </label>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Archived')}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+                        >
+                            <option value="All">All Members</option>
+                            <option value="Active">Active Only</option>
+                            <option value="Archived">Archived Only</option>
+                        </select>
+                    </div>
 
-                {/* GKK Filter */}
-                <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                        GKK:
-                    </label>
-                    <select
-                        value={selectedGkk}
-                        onChange={(e) => setSelectedGkk(e.target.value)}
-                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                        className="rounded-xl border border-slate-300 !bg-white px-3 py-2 text-xs font-medium !text-black focus:border-[#340299] focus:outline-hidden max-w-[200px] truncate"
-                    >
-                        <option value="All">All 24 GKKs</option>
-                        {selectedZone !== 'All'
-                            ? (PARISH_ZONES_AND_GKKS[selectedZone as ZoneType] || []).map((g) => (
-                                  <option key={g} value={g}>
-                                      {g}
-                                  </option>
-                              ))
-                            : Object.entries(PARISH_ZONES_AND_GKKS).flatMap(([z, list]) =>
-                                  list.map((g) => (
+                    {/* Zone Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Zone:
+                        </label>
+                        <select
+                            value={selectedZone}
+                            onChange={(e) => {
+                                setSelectedZone(e.target.value);
+                                setSelectedGkk('All');
+                            }}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+                        >
+                            <option value="All">All Zones (1-5)</option>
+                            {zones.map((z) => (
+                                <option key={z} value={z}>
+                                    {z}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* GKK Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            GKK:
+                        </label>
+                        <select
+                            value={selectedGkk}
+                            onChange={(e) => setSelectedGkk(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[170px] sm:max-w-[200px] truncate cursor-pointer"
+                        >
+                            <option value="All">All 24 GKKs</option>
+                            {selectedZone !== 'All'
+                                ? (PARISH_ZONES_AND_GKKS[selectedZone as ZoneType] || []).map((g) => (
                                       <option key={g} value={g}>
-                                          {z}: {g}
+                                          {g}
                                       </option>
                                   ))
-                              )}
-                    </select>
-                </div>
+                                : Object.entries(PARISH_ZONES_AND_GKKS).flatMap(([z, list]) =>
+                                      list.map((g) => (
+                                          <option key={g} value={g}>
+                                              {z}: {g}
+                                          </option>
+                                      ))
+                                  )}
+                        </select>
+                    </div>
 
-                {/* Ministry Filter */}
-                <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                        Ministry:
-                    </label>
-                    <select
-                        value={selectedMinistry}
-                        onChange={(e) => setSelectedMinistry(e.target.value)}
-                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                        className="rounded-xl border border-slate-300 !bg-white px-3 py-2 text-xs font-medium !text-black focus:border-[#340299] focus:outline-hidden"
-                    >
-                        <option value="All">All Ministries</option>
-                        {ministries.map((m) => (
-                            <option key={m} value={m}>
-                                {m}
-                            </option>
-                        ))}
-                    </select>
+                    {/* Ministry Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Ministry:
+                        </label>
+                        <select
+                            value={selectedMinistry}
+                            onChange={(e) => setSelectedMinistry(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[150px] sm:max-w-none truncate cursor-pointer"
+                        >
+                            <option value="All">All Ministries</option>
+                            {ministries.map((m) => (
+                                <option key={m} value={m}>
+                                    {m}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
             </div>
 
             {/* Parishioners Table */}
             <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                <div className="overflow-x-auto w-full">
+                    <table className="w-full text-left text-xs min-w-[720px]">
                         <thead>
                             <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                                 <th className="py-3 px-4">Member Name</th>
@@ -231,75 +681,194 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <th className="py-3 px-4">GKK Community</th>
                                 <th className="py-3 px-4">Primary Ministry</th>
                                 <th className="py-3 px-4">Contact Info</th>
+                                <th className="py-3 px-4">Email Verification</th>
                                 <th className="py-3 px-4">Status</th>
-                                <th className="py-3 px-4 text-right">Official Pass</th>
+                                <th className="py-3 px-4 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {filtered.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                                    <td colSpan={9} className="py-12 text-center text-slate-400">
                                         <Users className="size-8 mx-auto text-slate-300 mb-2" />
                                         <p className="font-semibold text-slate-600">No parishioners found in the database.</p>
                                         <p className="text-[11px] text-slate-400 mt-1">
                                             Click &quot;Register New Parishioner&quot; above to add members with their respective Zone and GKK community!
                                         </p>
+                                        {canRegister && (
+                                            <button
+                                                type="button"
+                                                onClick={handleOpenAddModal}
+                                                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all cursor-pointer"
+                                            >
+                                                <UserPlus className="size-3.5" />
+                                                <span>Register New Parishioner</span>
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ) : (
-                                filtered.map((p) => (
-                                    <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                                        <td className="py-3.5 px-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="size-8 rounded-full bg-[#15284b] text-white flex items-center justify-center font-bold text-xs">
-                                                    {p.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                                filtered.map((p) => {
+                                    const isActive = p.isActive !== false;
+
+                                    return (
+                                        <tr key={p.id} className={`hover:bg-slate-50/80 transition-colors ${!isActive ? 'opacity-60 bg-slate-50/40' : ''}`}>
+                                            <td className="py-3.5 px-4">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="size-8 rounded-full bg-[#15284b] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                                        {p.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                                                    </div>
+                                                    <div>
+                                                        <div className="font-bold text-slate-900">{p.name}</div>
+                                                        <div className="text-[10px] text-slate-400">Registered {p.joinDate}</div>
+                                                    </div>
                                                 </div>
-                                                <div>
-                                                    <div className="font-bold text-slate-900">{p.name}</div>
-                                                    <div className="text-[10px] text-slate-400">Registered {p.joinDate}</div>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <div className="font-mono font-bold text-slate-800">{p.memberId}</div>
+                                                <div className="text-[10px] font-mono text-slate-400">PIN: {p.pin}</div>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <span className="font-semibold text-slate-800">{p.zone}</span>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <div className="flex items-center gap-1.5 font-medium text-slate-700">
+                                                    <MapPin className="size-3 text-amber-600 shrink-0" />
+                                                    <span>{p.gkk || 'GKK Unassigned'}</span>
                                                 </div>
-                                            </div>
-                                        </td>
-                                        <td className="py-3.5 px-4">
-                                            <div className="font-mono font-bold text-slate-800">{p.memberId}</div>
-                                            <div className="text-[10px] font-mono text-slate-400">PIN: {p.pin}</div>
-                                        </td>
-                                        <td className="py-3.5 px-4">
-                                            <span className="font-semibold text-slate-800">{p.zone}</span>
-                                        </td>
-                                        <td className="py-3.5 px-4">
-                                            <div className="flex items-center gap-1.5 font-medium text-slate-700">
-                                                <MapPin className="size-3 text-amber-600 shrink-0" />
-                                                <span>{p.gkk || 'GKK Unassigned'}</span>
-                                            </div>
-                                        </td>
-                                        <td className="py-3.5 px-4">
-                                            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
-                                                {p.ministry}
-                                            </span>
-                                        </td>
-                                        <td className="py-3.5 px-4 text-slate-600">
-                                            <div>{p.phone}</div>
-                                            <div className="text-[10px] text-slate-400">{p.email}</div>
-                                        </td>
-                                        <td className="py-3.5 px-4">
-                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                                <span className="size-1.5 rounded-full bg-emerald-500" />
-                                                Active
-                                            </span>
-                                        </td>
-                                        <td className="py-3.5 px-4 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => setViewingIdCard(p)}
-                                                className="inline-flex items-center gap-1 rounded-xl bg-[#15284b] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1d396a] transition-colors shadow-2xs"
-                                            >
-                                                <IdCard className="size-3.5" />
-                                                <span>View Pass</span>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                                                    {p.ministry}
+                                                </span>
+                                            </td>
+                                            <td className="py-3.5 px-4 text-slate-600">
+                                                <div>{p.phone}</div>
+                                                <div className="text-[10px] text-slate-400">{p.email}</div>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <div className="flex flex-col gap-1 items-start">
+                                                    {renderVerificationBadge(p)}
+                                                    <div className="flex items-center gap-1.5 mt-0.5 text-[10px]">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenStatusModal(p)}
+                                                            className="text-indigo-600 hover:text-indigo-800 font-semibold underline cursor-pointer"
+                                                        >
+                                                            View
+                                                        </button>
+                                                        {p.emailVerificationStatus !== 'verified' && (
+                                                            <>
+                                                                <span className="text-slate-300">&bull;</span>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={actionLoadingId === p.id}
+                                                                    onClick={() => handleResendVerification(p)}
+                                                                    className="text-amber-700 hover:text-amber-900 font-semibold underline cursor-pointer disabled:opacity-50"
+                                                                >
+                                                                    {actionLoadingId === p.id ? 'Sending...' : 'Resend'}
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                        <span className="text-slate-300">&bull;</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenCorrectModal(p)}
+                                                            className="text-slate-500 hover:text-slate-800 font-semibold underline cursor-pointer"
+                                                        >
+                                                            Correct
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                {isActive ? (
+                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                                                        Active
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-300">
+                                                        <span className="size-1.5 rounded-full bg-slate-400" />
+                                                        Archived
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    {/* View Pass */}
+                                                    {canPrintPass && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewingIdCard(p)}
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-[#15284b] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#1d396a] transition-colors cursor-pointer shadow-2xs"
+                                                            title="View Sanctuary Pass"
+                                                        >
+                                                            <IdCard className="size-3" />
+                                                            <span>Pass</span>
+                                                        </button>
+                                                    )}
+
+                                                    {/* Email Verification Details */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenStatusModal(p)}
+                                                        className="p-1 rounded-lg border border-indigo-200 text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                                        title="Email Verification & Deliverability Status"
+                                                    >
+                                                        <MailCheck className="size-3.5" />
+                                                    </button>
+
+                                                    {/* Edit Member */}
+                                                    {canEdit && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenEdit(p)}
+                                                            className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                                                            title="Edit Member"
+                                                        >
+                                                            <Edit2 className="size-3.5" />
+                                                        </button>
+                                                    )}
+
+                                                    {/* Archive / Restore Member */}
+                                                    {isActive && canArchive && onArchiveParishioner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onArchiveParishioner(p.id)}
+                                                            className="p-1 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                                                            title="Archive Member"
+                                                        >
+                                                            <Archive className="size-3.5" />
+                                                        </button>
+                                                    )}
+                                                    {!isActive && canRestore && onRestoreParishioner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onRestoreParishioner(p.id)}
+                                                            className="p-1 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                                            title="Restore Member"
+                                                        >
+                                                            <RotateCcw className="size-3.5" />
+                                                        </button>
+                                                    )}
+
+                                                    {/* Delete Member */}
+                                                    {canDelete && onDeleteParishioner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDeletingMember(p)}
+                                                            className="p-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                            title="Delete Member"
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -307,22 +876,22 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
                 <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
                     <span>
-                        Total Registered: <strong>{parishioners.length}</strong> parishioners across 5 Zones &amp; 24 GKKs
+                        Total Registered: <strong>{parishioners.length}</strong> parishioners ({parishioners.filter((p) => p.isActive !== false).length} Active, {parishioners.filter((p) => p.isActive === false).length} Archived)
                     </span>
                     <span>Diocese of Digos &bull; Our Lady of Fatima Parish</span>
                 </div>
             </div>
 
-            {/* Official ID Pass Modal (Printable, Dignified, No QR) */}
+            {/* Official ID Pass Modal */}
             {viewingIdCard && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <h3 className="font-bold text-slate-900 text-sm">Official Parish Identification Pass</h3>
                             <button
                                 type="button"
                                 onClick={() => setViewingIdCard(null)}
-                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X className="size-4.5" />
                             </button>
@@ -333,12 +902,10 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             id="parish-id-card"
                             className="relative overflow-hidden rounded-2xl bg-[#162c4e] text-white p-6 shadow-xl border-2 border-amber-400/70"
                         >
-                            {/* Watermark Crest */}
                             <div className="pointer-events-none absolute -bottom-10 -right-10 opacity-15 select-none">
                                 <ParishCrest size={220} />
                             </div>
 
-                            {/* Card Header */}
                             <div className="flex items-center justify-between gap-3 border-b border-amber-400/30 pb-3">
                                 <div className="flex items-center gap-2.5">
                                     <ParishCrest size={40} />
@@ -361,9 +928,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                             </div>
 
-                            {/* Card Body: Photo, Info */}
                             <div className="my-4 grid grid-cols-12 gap-3 items-center">
-                                {/* Photo / Avatar */}
                                 <div className="col-span-4 flex flex-col items-center">
                                     <div className="size-20 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 p-0.5 shadow-md">
                                         <div className="size-full rounded-[10px] bg-[#162c4e] flex items-center justify-center text-amber-300 font-bold text-2xl font-serif">
@@ -379,7 +944,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     </span>
                                 </div>
 
-                                {/* Details */}
                                 <div className="col-span-8 space-y-1">
                                     <h5 className="font-bold text-white text-sm font-serif leading-tight">
                                         {viewingIdCard.name}
@@ -396,99 +960,74 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                             </div>
 
-                            {/* Card Footer: Official Parish Authentication & Signature (No QR) */}
-                            <div className="pt-3 border-t border-white/15 flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                    <div className="p-1.5 bg-white/15 rounded-lg border border-white/20">
-                                        <ShieldCheck className="size-6 text-amber-300" />
-                                    </div>
-                                    <div>
-                                        <div className="text-[9px] font-bold text-white">4-Digit PIN Access</div>
-                                        <span className="text-[8px] text-slate-300">Sanctuary Kiosk Ready</span>
-                                    </div>
-                                </div>
-
-                                <div className="text-right">
-                                    <div className="text-[8px] italic text-amber-300 font-serif">
-                                        Fr. Hermes &apos;Larry&apos; Sabud, SM
-                                    </div>
-                                    <span className="text-[7px] text-slate-400 uppercase tracking-wider">
-                                        Parish Priest &amp; Administrator
-                                    </span>
-                                </div>
+                            <div className="border-t border-amber-400/20 pt-2 flex items-center justify-between text-[8px] text-slate-300">
+                                <span>Sanctuary Presence Verified</span>
+                                <span>Digos City, Davao del Sur</span>
                             </div>
                         </div>
 
-                        {/* ID Card Actions */}
-                        <div className="flex items-center justify-end gap-2 pt-2">
-                            <button
-                                type="button"
-                                onClick={handlePrintId}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                            >
-                                <Printer className="size-3.5" />
-                                <span>Print Pass</span>
-                            </button>
+                        <div className="flex items-center justify-between pt-2">
                             <button
                                 type="button"
                                 onClick={() => setViewingIdCard(null)}
-                                className="rounded-xl bg-[#15284b] px-5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] transition-colors"
+                                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
                             >
                                 Close
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handlePrintId}
+                                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                <Printer className="size-3.5" />
+                                <span>Print Pass</span>
                             </button>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* Add Parishioner Modal with Dynamic GKK Choices */}
-            {showAddModal && (
+            {/* Edit Member Modal */}
+            {editingMember && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
-                                <h3 className="font-bold text-slate-900 text-sm">Register New Parishioner</h3>
-                                <p className="text-[11px] text-slate-500">
-                                    Assign member to their respective Zone (1 to 5) and GKK Christian Community
-                                </p>
+                                <h3 className="font-bold text-slate-900 text-base font-serif">Edit Parishioner</h3>
+                                <p className="text-xs text-slate-500">Update member credentials in roster</p>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setShowAddModal(false)}
-                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                                onClick={() => setEditingMember(null)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X className="size-4.5" />
                             </button>
                         </div>
 
-                        <form onSubmit={handleCreateMember} className="mt-4 space-y-3">
+                        <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
                             <div>
-                                <label className="block text-xs font-bold text-slate-800 mb-1">
-                                    Full Name
-                                </label>
+                                <label className="block font-bold text-slate-700 mb-1">Full Name</label>
                                 <input
                                     type="text"
                                     required
-                                    value={newName}
-                                    onChange={(e) => setNewName(e.target.value)}
-                                    placeholder="e.g. Maria Clara Santos"
-                                    style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                    className="w-full rounded-xl border border-slate-300 !bg-white px-3.5 py-2.5 text-sm !text-black placeholder:!text-slate-500 font-medium focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all"
+                                    value={editName}
+                                    onChange={(e) => setEditName(e.target.value)}
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                 />
                             </div>
 
-                            {/* Zone & GKK Selection Row (Step 1 Pick Zone -> Step 2 Pick GKK) */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
-                                        <span>1. Pastoral Zone</span>
-                                        <span className="text-[10px] text-amber-700 font-semibold uppercase">Step 1: Pick Zone</span>
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">Zone</label>
                                     <select
-                                        value={newZone}
-                                        onChange={(e) => handleZoneChange(e.target.value as ZoneType)}
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border-2 border-[#15284b]/20 !bg-white px-3.5 py-2.5 text-sm !text-black font-bold focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all"
+                                        value={editZone}
+                                        onChange={(e) => {
+                                            const newZ = e.target.value as ZoneType;
+                                            setEditZone(newZ);
+                                            setEditGkk(PARISH_ZONES_AND_GKKS[newZ]?.[0] || '');
+                                        }}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     >
                                         {zones.map((z) => (
                                             <option key={z} value={z}>
@@ -499,17 +1038,13 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
-                                        <span>2. GKK Chapel Community</span>
-                                        <span className="text-[10px] text-emerald-700 font-semibold">{newZone} GKKs</span>
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">GKK Community</label>
                                     <select
-                                        value={newGkk}
-                                        onChange={(e) => setNewGkk(e.target.value)}
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border-2 border-emerald-600/30 !bg-white px-3.5 py-2.5 text-sm !text-black font-bold focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all"
+                                        value={editGkk}
+                                        onChange={(e) => setEditGkk(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     >
-                                        {(PARISH_ZONES_AND_GKKS[newZone] || []).map((g) => (
+                                        {(PARISH_ZONES_AND_GKKS[editZone] || []).map((g) => (
                                             <option key={g} value={g}>
                                                 {g}
                                             </option>
@@ -518,28 +1053,13 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                             </div>
 
-                            {/* Real-time Zone & GKK Chapel Confirmation Badge */}
-                            <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-3 py-2 text-xs flex items-center justify-between">
-                                <div className="flex items-center gap-1.5 text-amber-950 font-medium">
-                                    <MapPin className="size-3.5 text-amber-600 shrink-0" />
-                                    <span>Selected Chapel: <strong>{newGkk}</strong></span>
-                                </div>
-                                <span className="rounded-md bg-[#15284b] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
-                                    {newZone}
-                                </span>
-                            </div>
-
-                            {/* Ministry & PIN */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                                        Primary Ministry
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">Ministry</label>
                                     <select
-                                        value={newMinistry}
-                                        onChange={(e) => setNewMinistry(e.target.value as MinistryType)}
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border border-slate-300 !bg-white px-3.5 py-2.5 text-sm !text-black font-medium focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all"
+                                        value={editMinistry}
+                                        onChange={(e) => setEditMinistry(e.target.value as MinistryType)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     >
                                         {ministries.map((m) => (
                                             <option key={m} value={m}>
@@ -550,65 +1070,696 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                                        4-Digit PIN (for Kiosk)
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">Kiosk PIN (4 Digits)</label>
                                     <input
                                         type="text"
                                         maxLength={4}
-                                        value={newPin}
-                                        onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                                        placeholder="Auto-generated if blank"
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border border-slate-300 !bg-white px-3.5 py-2.5 text-sm !text-black placeholder:!text-slate-500 font-medium focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all font-mono"
+                                        value={editPin}
+                                        onChange={(e) => setEditPin(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
                             </div>
 
-                            {/* Contact Details */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                                        Contact Phone
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">Email</label>
                                     <input
-                                        type="text"
-                                        value={newPhone}
-                                        onChange={(e) => setNewPhone(e.target.value)}
-                                        placeholder="0917-000-0000"
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border border-slate-300 !bg-white px-3.5 py-2.5 text-sm !text-black placeholder:!text-slate-500 font-medium focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all font-mono"
+                                        type="email"
+                                        value={editEmail}
+                                        onChange={(e) => setEditEmail(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                                        Email Address (Optional)
-                                    </label>
+                                    <label className="block font-bold text-slate-700 mb-1">Phone</label>
                                     <input
-                                        type="email"
-                                        value={newEmail}
-                                        onChange={(e) => setNewEmail(e.target.value)}
-                                        placeholder="parishioner@gmail.com"
-                                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                                        className="w-full rounded-xl border border-slate-300 !bg-white px-3.5 py-2.5 text-sm !text-black placeholder:!text-slate-500 font-medium focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 focus:outline-hidden transition-all"
+                                        type="text"
+                                        value={editPhone}
+                                        onChange={(e) => setEditPhone(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
                             </div>
 
-                            <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
                                 <button
                                     type="button"
-                                    onClick={() => setShowAddModal(false)}
-                                    className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+                                    onClick={() => setEditingMember(null)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    className="rounded-xl bg-[#15284b] px-5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all"
+                                    className="px-5 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 cursor-pointer font-bold"
+                                >
+                                    Save Changes
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {deletingMember && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                        <div className="flex items-center gap-3 text-rose-600">
+                            <div className="size-10 rounded-full bg-rose-50 flex items-center justify-center">
+                                <Trash2 className="size-5" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-slate-900 text-base">Delete Parishioner</h3>
+                                <p className="text-xs text-slate-500">This action will remove member and login record</p>
+                            </div>
+                        </div>
+
+                        <p className="text-xs text-slate-600">
+                            Are you sure you want to permanently delete <strong className="text-slate-900">{deletingMember.name}</strong> ({deletingMember.memberId})?
+                        </p>
+
+                        <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setDeletingMember(null)}
+                                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold text-xs"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (onDeleteParishioner) onDeleteParishioner(deletingMember.id);
+                                    setDeletingMember(null);
+                                }}
+                                className="px-5 py-2 rounded-xl bg-rose-600 text-white hover:bg-rose-700 cursor-pointer font-bold text-xs"
+                            >
+                                Yes, Delete Member
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Register Member Modal */}
+            {showAddModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="font-bold text-slate-900 text-base font-serif">Register New Parishioner</h3>
+                                <p className="text-xs text-slate-500">Official parish registry entry &bull; All fields are strictly required</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowAddModal(false);
+                                    setFormError(null);
+                                }}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+
+                        {/* Real Mailbox Verification Notice */}
+                        <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 text-xs text-indigo-950 flex items-start gap-2.5">
+                            <ShieldCheck className="size-4.5 text-indigo-600 shrink-0 mt-0.5" />
+                            <div>
+                                <div className="font-bold text-indigo-900">Real Email Ownership Verification</div>
+                                <div className="mt-0.5 text-[11px] text-indigo-800 leading-relaxed">
+                                    A 48-hour secure signed verification link will be immediately delivered to this email address via SMTP. The parishioner must open their inbox and click the verification link to prove ownership. Until clicked, their status will remain <strong>Pending Verification</strong>.
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Validation Error Alert Banner */}
+                        {formError && (
+                            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 flex items-start gap-2.5 animate-in fade-in">
+                                <AlertCircle className="size-4.5 text-rose-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="font-bold text-rose-900">Registration Incomplete</div>
+                                    <div className="mt-0.5 font-medium">{formError}</div>
+                                </div>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleCreateMember} className="space-y-4 text-xs">
+                            {/* Full Name */}
+                            <div>
+                                <div className="flex items-center justify-between mb-1">
+                                    <label className="block font-bold text-slate-700">
+                                        Full Name <span className="text-rose-500">*</span>
+                                    </label>
+                                    <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                                </div>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. Maria Teresa Santos"
+                                    value={newName}
+                                    onChange={(e) => {
+                                        setNewName(e.target.value);
+                                        if (formError) setFormError(null);
+                                    }}
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                />
+                            </div>
+
+                            {/* Zone & GKK */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            Pastoral Zone <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                                    </div>
+                                    <select
+                                        value={newZone}
+                                        required
+                                        onChange={(e) => handleZoneChange(e.target.value as ZoneType)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                    >
+                                        {zones.map((z) => (
+                                            <option key={z} value={z}>
+                                                {z}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            GKK Chapel Community <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                                    </div>
+                                    <select
+                                        value={newGkk}
+                                        required
+                                        onChange={(e) => {
+                                            setNewGkk(e.target.value);
+                                            if (formError) setFormError(null);
+                                        }}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                    >
+                                        {(PARISH_ZONES_AND_GKKS[newZone] || []).map((g) => (
+                                            <option key={g} value={g}>
+                                                {g}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Ministry & 4-Digit PIN */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            Primary Ministry <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                                    </div>
+                                    <select
+                                        value={newMinistry}
+                                        required
+                                        onChange={(e) => {
+                                            setNewMinistry(e.target.value as MinistryType);
+                                            if (formError) setFormError(null);
+                                        }}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                    >
+                                        {ministries.map((m) => (
+                                            <option key={m} value={m}>
+                                                {m}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            4-Digit Kiosk PIN <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className={`text-[10px] font-mono font-bold ${
+                                            newPin.length === 4
+                                                ? 'text-emerald-600'
+                                                : newPin.length > 0
+                                                ? 'text-amber-600'
+                                                : 'text-slate-400'
+                                        }`}>
+                                            {newPin.length === 4 ? '✓ 4 digits' : `${newPin.length}/4 digits`}
+                                        </span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={4}
+                                        required
+                                        placeholder="e.g. 1917 (4 digits required)"
+                                        value={newPin}
+                                        onChange={(e) => {
+                                            const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                            setNewPin(val);
+                                            if (formError) setFormError(null);
+                                        }}
+                                        className={`w-full rounded-xl border p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 ${
+                                            newPin.length === 4
+                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
+                                                : 'border-slate-300 focus:ring-[#15284b]'
+                                        }`}
+                                    />
+                                    <p className="text-[10px] text-slate-500 mt-1">
+                                        Strictly 4 numbers. Used for sanctuary kiosk PIN attendance check-in.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Contact Details: Email & 11-digit phone */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            Email Address <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className={`text-[10px] font-bold ${
+                                            /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
+                                                ? 'text-emerald-600'
+                                                : newEmail.length > 0
+                                                ? 'text-amber-600'
+                                                : 'text-slate-400'
+                                        }`}>
+                                            {/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
+                                                ? '✓ Valid email format'
+                                                : 'Real email required'}
+                                        </span>
+                                    </div>
+                                    <input
+                                        type="email"
+                                        required
+                                        placeholder="parishioner@example.com"
+                                        value={newEmail}
+                                        onChange={(e) => {
+                                            setNewEmail(e.target.value.trim());
+                                            if (formError) setFormError(null);
+                                        }}
+                                        className={`w-full rounded-xl border p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 ${
+                                            /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
+                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
+                                                : 'border-slate-300 focus:ring-[#15284b]'
+                                        }`}
+                                    />
+                                    <p className="text-[10px] text-slate-500 mt-1">
+                                        An active mailbox is required. A verification link will be delivered via SMTP.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block font-bold text-slate-700">
+                                            Contact Phone (11 Digits) <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className={`text-[10px] font-mono font-bold ${
+                                            newPhone.length === 11 && newPhone.startsWith('09')
+                                                ? 'text-emerald-600'
+                                                : newPhone.length > 0
+                                                ? 'text-amber-600'
+                                                : 'text-slate-400'
+                                        }`}>
+                                            {newPhone.length === 11 && newPhone.startsWith('09')
+                                                ? '✓ 11 digits'
+                                                : `${newPhone.length}/11 digits`}
+                                        </span>
+                                    </div>
+                                    <input
+                                        type="tel"
+                                        inputMode="numeric"
+                                        maxLength={11}
+                                        required
+                                        placeholder="09171234567"
+                                        value={newPhone}
+                                        onChange={(e) => {
+                                            const val = e.target.value.replace(/\D/g, '').slice(0, 11);
+                                            setNewPhone(val);
+                                            if (formError) setFormError(null);
+                                        }}
+                                        className={`w-full rounded-xl border p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 ${
+                                            newPhone.length === 11 && newPhone.startsWith('09')
+                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
+                                                : 'border-slate-300 focus:ring-[#15284b]'
+                                        }`}
+                                    />
+                                    <p className="text-[10px] text-slate-500 mt-1">
+                                        Philippine mobile number starting with 09 (11 digits required).
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowAddModal(false);
+                                        setFormError(null);
+                                    }}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white hover:bg-[#1d396a] cursor-pointer font-bold shadow-xs transition-all"
                                 >
                                     Register Parishioner
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Email Verification Status & Deliverability Modal */}
+            {statusMember && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-2.5">
+                                <div className="size-9 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-700">
+                                    <MailCheck className="size-5" />
+                                </div>
+                                <div>
+                                    <h3 className="font-bold text-slate-900 text-base font-serif">Email Verification Status</h3>
+                                    <p className="text-[11px] text-slate-500">Mailbox ownership &amp; SMTP deliverability verification</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setStatusMember(null)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+
+                        {/* Member Summary Header */}
+                        <div className="rounded-2xl bg-slate-50 p-3.5 border border-slate-200 space-y-1">
+                            <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-900 text-sm">{statusMember.name}</span>
+                                <span className="font-mono text-[11px] text-slate-500 font-semibold">{statusMember.memberId}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 flex items-center gap-2">
+                                <span>{statusMember.ministry}</span>
+                                <span>&bull;</span>
+                                <span>{statusMember.zone} ({statusMember.gkk || 'GKK Unassigned'})</span>
+                            </div>
+                        </div>
+
+                        {/* Status Card */}
+                        <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold text-slate-700">Current Verification Status:</span>
+                                {renderVerificationBadge(statusMember)}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100">
+                                <div>
+                                    <span className="block text-[10px] uppercase font-bold text-slate-400">Target Email</span>
+                                    <span className="font-semibold text-slate-900 break-all">{statusMember.email || 'None'}</span>
+                                </div>
+                                <div>
+                                    <span className="block text-[10px] uppercase font-bold text-slate-400">Last Dispatched</span>
+                                    <span className="font-medium text-slate-700">
+                                        {statusMember.emailVerificationSentAt
+                                            ? new Date(statusMember.emailVerificationSentAt).toLocaleString()
+                                            : 'Not dispatched yet'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Verified details */}
+                            {statusMember.emailVerificationStatus === 'verified' && (
+                                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+                                    <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                                        <CheckCircle2 className="size-4 text-emerald-600" />
+                                        <span>Mailbox Ownership Confirmed</span>
+                                    </div>
+                                    <p className="text-[11px] text-emerald-700">
+                                        Verified on {statusMember.emailVerifiedAt ? new Date(statusMember.emailVerifiedAt).toLocaleString() : 'Confirmed'}.
+                                        {statusMember.emailVerifiedAddress && (
+                                            <> Address verified: <strong>{statusMember.emailVerifiedAddress}</strong>.</>
+                                        )}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Delivery Failed Details */}
+                            {statusMember.emailVerificationStatus === 'delivery_failed' && (
+                                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-900 space-y-1">
+                                    <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                                        <AlertTriangle className="size-4 text-rose-600" />
+                                        <span>SMTP Delivery Failed</span>
+                                    </div>
+                                    <p className="text-[11px] text-rose-700 font-mono break-all">
+                                        {statusMember.emailDeliveryError || 'Mail transport was unable to deliver message to destination.'}
+                                    </p>
+                                    <p className="text-[10px] text-rose-600 mt-1">
+                                        Please correct the recipient address below or check SMTP mail server credentials.
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Expired Details */}
+                            {isVerificationExpired(statusMember) && (
+                                <div className="rounded-xl bg-slate-100 border border-slate-300 p-3 text-xs text-slate-800 space-y-1">
+                                    <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                                        <Clock className="size-4 text-slate-500" />
+                                        <span>Verification Link Expired</span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-600">
+                                        The 48-hour secure verification window has lapsed without confirmation. Click &quot;Resend Verification Email&quot; to issue a fresh link.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 6-Digit Verification Code & Instant Admin Verification */}
+                        {statusMember.emailVerificationStatus !== 'verified' && (
+                            <div className="rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 p-4 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] uppercase font-bold text-amber-900 tracking-wider flex items-center gap-1.5">
+                                        <Mail className="size-3.5 text-amber-700" />
+                                        6-Digit Verification Code
+                                    </span>
+                                    <span className="text-[10px] bg-amber-200/80 text-amber-900 px-2.5 py-0.5 rounded-full font-bold">
+                                        Expires in 48h
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between bg-white rounded-xl border border-amber-300/80 p-3 shadow-xs">
+                                    <div>
+                                        <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Passcode</div>
+                                        <div className="font-mono text-2xl font-black text-slate-900 tracking-widest">
+                                            {statusMember.emailVerificationToken || '------'}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {statusMember.emailVerificationToken && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCopyCode(statusMember.emailVerificationToken!)}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                                                title="Copy Code"
+                                            >
+                                                {copiedCode ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5 text-slate-500" />}
+                                                <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDirectVerify(statusMember)}
+                                            disabled={isDirectVerifying}
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                            <CheckCircle2 className="size-3.5" />
+                                            <span>{isDirectVerifying ? 'Verifying...' : 'Verify Now'}</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="text-[11px] text-amber-900/85 leading-relaxed">
+                                    The parishioner can verify by entering this code at{' '}
+                                    <a
+                                        href="/parish/verify-code"
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="underline font-bold text-amber-950 inline-flex items-center gap-0.5"
+                                    >
+                                        /parish/verify-code <ExternalLink className="size-3" />
+                                    </a>{' '}
+                                    or clicking their email link. As Super Admin, you can also click <strong>Verify Now</strong> to verify directly.
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Local Dev & Real Inbox Delivery Helper Notice */}
+                        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-start gap-2.5">
+                            <AlertCircle className="size-4 text-slate-500 shrink-0 mt-0.5" />
+                            <div>
+                                <span className="font-bold text-slate-800">Email Delivery Notice: </span>
+                                If your system is currently using <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">MAIL_MAILER=log</code>, messages are recorded in <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">storage/logs/laravel.log</code> instead of external inboxes. To send directly to Gmail inboxes, configure your Google App Password in <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">.env</code>.
+                            </div>
+                        </div>
+
+                        {/* Security & Deliverability Shield Checklist */}
+                        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
+                            <span className="block text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                System Deliverability &amp; Anti-Fraud Controls
+                            </span>
+                            <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                <div className="flex items-center gap-1.5 text-slate-700">
+                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
+                                    <span>RFC Format Verified</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-slate-700">
+                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
+                                    <span>DNS / MX Records Checked</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-slate-700">
+                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
+                                    <span>Disposable Mail Blocked</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-slate-700">
+                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
+                                    <span>HMAC-Signed 48h URL</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Modal Action Buttons */}
+                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                onClick={() => handleOpenCorrectModal(statusMember)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
+                            >
+                                <Edit2 className="size-3.5" />
+                                <span>Correct Email Address</span>
+                            </button>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setStatusMember(null)}
+                                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                    Close
+                                </button>
+                                {statusMember.emailVerificationStatus !== 'verified' && (
+                                    <button
+                                        type="button"
+                                        disabled={actionLoadingId === statusMember.id}
+                                        onClick={() => handleResendVerification(statusMember)}
+                                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-bold text-white shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
+                                    >
+                                        <Send className="size-3.5" />
+                                        <span>{actionLoadingId === statusMember.id ? 'Sending Link...' : 'Resend Verification Email'}</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Correct Parishioner Email Address Modal */}
+            {correctingMember && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="font-bold text-slate-900 text-base font-serif">Correct Email Address</h3>
+                                <p className="text-xs text-slate-500">Update mailbox address and re-dispatch verification</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setCorrectingMember(null)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+
+                        {/* Notice Alert */}
+                        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
+                            <AlertCircle className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
+                            <div>
+                                <div className="font-bold text-amber-900">Verification Reset Notice</div>
+                                <div className="mt-0.5 text-[11px] text-amber-800 leading-relaxed">
+                                    Updating the email address resets verification status to <strong>Pending Verification</strong>, runs DNS/MX existence checks on the new domain, and immediately delivers a fresh 48-hour verification link.
+                                </div>
+                            </div>
+                        </div>
+
+                        {correctEmailError && (
+                            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 flex items-start gap-2">
+                                <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="font-bold">Deliverability Error</div>
+                                    <div className="text-[11px] mt-0.5">{correctEmailError}</div>
+                                </div>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmitCorrectEmail} className="space-y-4 text-xs">
+                            <div className="space-y-1">
+                                <label className="block font-bold text-slate-700">Parishioner</label>
+                                <div className="rounded-xl bg-slate-50 p-2.5 font-medium text-slate-800 border border-slate-200">
+                                    {correctingMember.name} <span className="font-mono text-slate-500">({correctingMember.memberId})</span>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="block font-bold text-slate-700">
+                                    New / Corrected Email Address <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    type="email"
+                                    required
+                                    placeholder="correct.parishioner@example.com"
+                                    value={correctedEmailInput}
+                                    onChange={(e) => {
+                                        setCorrectedEmailInput(e.target.value);
+                                        if (correctEmailError) setCorrectEmailError(null);
+                                    }}
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                />
+                                <p className="text-[10px] text-slate-500 mt-1">
+                                    Must be an active, deliverable mailbox. Disposable email providers will be rejected.
+                                </p>
+                            </div>
+
+                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setCorrectingMember(null)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold text-xs"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isCorrecting}
+                                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer shadow-xs disabled:opacity-50 transition-colors"
+                                >
+                                    <Send className="size-3.5" />
+                                    <span>{isCorrecting ? 'Validating & Delivering...' : 'Update & Dispatch Link'}</span>
                                 </button>
                             </div>
                         </form>

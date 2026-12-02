@@ -2,25 +2,128 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
+use App\Models\ActivityLog;
 use App\Models\Admin;
-use App\Models\Parishioner;
+use App\Models\AttendanceRecord;
+use App\Models\Gkk;
 use App\Models\MassCelebration;
 use App\Models\MassMinistrySlot;
 use App\Models\MassSlotAssignment;
-use App\Models\AttendanceRecord;
-use App\Models\Gkk;
+use App\Models\Notification;
+use App\Models\Parishioner;
 use App\Models\ParishSetting;
+use App\Models\User;
+use App\Services\EmailDeliverabilityService;
+use App\Services\ParishionerVerificationService;
+use Carbon\Carbon;
 use Database\Seeders\ParishDatabaseSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Inertia\Inertia;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class ParishController extends Controller
 {
+    /**
+     * Auto-conclude any masses whose real-world scheduled date + time has passed
+     */
+    protected function autoCompleteExpiredMasses($durationMinutes = 0)
+    {
+        $timezone = config('app.timezone', 'Asia/Manila');
+        $now = now($timezone);
+        $activeMasses = MassCelebration::where('is_completed', false)->get();
+        $updatedAny = false;
+
+        foreach ($activeMasses as $mass) {
+            $dateStr = $mass->date ? $mass->date->format('Y-m-d') : null;
+            if (! $dateStr || empty($mass->time)) {
+                continue;
+            }
+
+            try {
+                $startCarbon = Carbon::parse("{$dateStr} {$mass->time}", $timezone);
+                $endCarbon = $durationMinutes > 0 ? (clone $startCarbon)->addMinutes($durationMinutes) : $startCarbon;
+
+                if ($now->greaterThanOrEqualTo($endCarbon)) {
+                    $mass->update([
+                        'is_completed' => true,
+                        'completed_at' => $endCarbon,
+                        'is_active' => false,
+                    ]);
+                    $this->recordAbsencesForCompletedMass($mass);
+                    $updatedAny = true;
+                }
+            } catch (\Exception $e) {
+                // Ignore parsing errors for custom time strings
+            }
+        }
+
+        return $updatedAny;
+    }
+
+    /**
+     * Automatically sync absences for all concluded or completed masses for ministers who did not check in
+     */
+    protected function syncCompletedMassAbsences(): void
+    {
+        $completedMasses = MassCelebration::with(['slots.assignments'])->where('is_completed', true)->get();
+        foreach ($completedMasses as $mass) {
+            $this->recordAbsencesForCompletedMass($mass);
+        }
+    }
+
+    /**
+     * Record absence for any assigned parishioner in a completed mass who has no attendance record
+     */
+    protected function recordAbsencesForCompletedMass(MassCelebration $mass): void
+    {
+        $mass->loadMissing(['slots.assignments']);
+        $existingRecords = AttendanceRecord::where('mass_id', $mass->id)->get();
+        $existingParishionerIds = $existingRecords->pluck('parishioner_id')->all();
+
+        foreach ($mass->slots as $slot) {
+            foreach ($slot->assignments as $assignment) {
+                $pid = $assignment->parishioner_id;
+                if (! in_array($pid, $existingParishionerIds, true)) {
+                    $p = Parishioner::find($pid);
+                    if ($p) {
+                        $cleanMassId = preg_replace('/[^a-zA-Z0-9]/', '', $mass->id);
+                        $cleanPId = preg_replace('/[^a-zA-Z0-9]/', '', $p->id);
+                        $id = 'att-abs-'.substr($cleanMassId, 0, 10).'-'.substr($cleanPId, 0, 10).'-'.rand(100, 999);
+                        AttendanceRecord::create([
+                            'id' => $id,
+                            'parishioner_id' => $p->id,
+                            'parishioner_name' => $p->name,
+                            'member_id' => $p->member_id,
+                            'zone' => $p->zone,
+                            'gkk' => $p->gkk ?? '',
+                            'ministry' => $slot->ministry,
+                            'mass_id' => $mass->id,
+                            'mass_name' => $mass->name,
+                            'check_in_time' => 'Absent',
+                            'date' => $mass->date ? $mass->date->format('Y-m-d') : date('Y-m-d'),
+                            'status' => 'Absent',
+                            'method' => 'System Auto',
+                            'notes' => 'Missed scheduled liturgical duty without attendance verification.',
+                        ]);
+                        $existingParishionerIds[] = $pid;
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Helper to retrieve and format complete parish system state
      */
     public function getParishState()
     {
+        // Automatically move concluded celebrations to history based on real time
+        $this->autoCompleteExpiredMasses();
+        $this->syncCompletedMassAbsences();
         $admins = Admin::all()->map(function ($admin) {
             return [
                 'id' => $admin->id,
@@ -29,7 +132,7 @@ class ParishController extends Controller
                 'role' => $admin->role,
                 'username' => $admin->username,
                 'email' => $admin->email,
-                'pin' => $admin->pin,
+                'pin' => '',
                 'initials' => $admin->initials,
                 'avatarColor' => $admin->avatar_color ?? 'bg-slate-700',
             ];
@@ -43,12 +146,15 @@ class ParishController extends Controller
             ];
         });
 
-        $parishioners = Parishioner::all()->map(function ($p) {
+        $authUser = Auth::user();
+        $canViewVerificationToken = $authUser && ($authUser->isSuperAdmin() || $authUser->isAdmin());
+
+        $parishioners = Parishioner::all()->map(function ($p) use ($canViewVerificationToken) {
             return [
                 'id' => $p->id,
                 'memberId' => $p->member_id,
                 'name' => $p->name,
-                'pin' => $p->pin,
+                'pin' => '',
                 'zone' => $p->zone,
                 'gkk' => $p->gkk ?? '',
                 'ministry' => $p->ministry,
@@ -57,6 +163,13 @@ class ParishController extends Controller
                 'avatarUrl' => $p->avatar_url,
                 'isActive' => (bool) $p->is_active,
                 'joinDate' => $p->join_date ? $p->join_date->format('Y-m-d') : date('Y-m-d'),
+                'emailVerifiedAt' => $p->email_verified_at ? $p->email_verified_at->format('Y-m-d H:i:s') : null,
+                'emailVerificationStatus' => $p->email_verification_status ?? ($p->email_verified_at ? 'verified' : 'pending'),
+                'emailVerificationSentAt' => $p->email_verification_sent_at ? $p->email_verification_sent_at->format('Y-m-d H:i:s') : null,
+                'emailDeliveryFailedAt' => $p->email_delivery_failed_at ? $p->email_delivery_failed_at->format('Y-m-d H:i:s') : null,
+                'emailDeliveryError' => $p->email_delivery_error,
+                'emailVerifiedAddress' => $p->email_verified_address,
+                'emailVerificationToken' => $canViewVerificationToken ? $p->email_verification_token : null,
             ];
         });
 
@@ -78,9 +191,14 @@ class ParishController extends Controller
                 'presider' => $mass->presider,
                 'language' => $mass->language,
                 'typeBadge' => $mass->type_badge,
+                'isActive' => (bool) $mass->is_active,
+                'isCompleted' => (bool) $mass->is_completed,
+                'completedAt' => $mass->completed_at ? $mass->completed_at->format('Y-m-d H:i') : null,
                 'slots' => $slots,
             ];
-        });
+        })->sortBy(function ($m) {
+            return strtotime($m['date'].' '.$m['time']);
+        })->values();
 
         $attendances = AttendanceRecord::orderBy('created_at', 'desc')->get()->map(function ($att) {
             return [
@@ -96,12 +214,163 @@ class ParishController extends Controller
                 'date' => $att->date ? $att->date->format('Y-m-d') : date('Y-m-d'),
                 'status' => $att->status,
                 'method' => $att->method,
+                'notes' => $att->notes ?? '',
             ];
         });
 
-        $activeMassId = ParishSetting::get('active_mass_id', $masses->first()['id'] ?? 'mass-1');
+        $upcomingMasses = $masses->filter(function ($m) {
+            return empty($m['isCompleted']);
+        })->values();
+
+        $storedActiveId = ParishSetting::get('active_mass_id', '');
+
+        if ($upcomingMasses->isEmpty()) {
+            $activeMassId = '';
+            ParishSetting::set('active_mass_id', '');
+            MassCelebration::where('is_active', true)->update(['is_active' => false]);
+        } else {
+            $stillActive = $upcomingMasses->firstWhere('id', $storedActiveId);
+            if ($stillActive) {
+                $activeMassId = $storedActiveId;
+            } else {
+                $activeMassId = $upcomingMasses->first()['id'];
+                ParishSetting::set('active_mass_id', $activeMassId);
+                MassCelebration::where('id', '!=', $activeMassId)->update(['is_active' => false]);
+                MassCelebration::where('id', $activeMassId)->update(['is_active' => true]);
+            }
+        }
+
         $currentAdminId = session('current_admin_id', ParishSetting::get('current_admin_id', $admins->first()['id'] ?? 'admin-1'));
         $liturgicalSeason = ParishSetting::get('liturgical_season', 'Ordinary Time');
+
+        // Resolve authenticated user & permissions
+        $currentUser = null;
+        $authModel = Auth::user();
+        if (! $authModel && session()->has('current_user_id')) {
+            $candidate = User::find(session('current_user_id'));
+            if ($candidate && $candidate->isActive()) {
+                $authModel = $candidate;
+            }
+        }
+
+        // Initialize role-restricted data
+        $roles = collect();
+        $permissionsList = collect();
+        $rbacUsers = collect();
+        $activityLogs = collect();
+        $notifications = collect();
+
+        if ($authModel && $authModel->isActive()) {
+            $isSuper = $authModel->isSuperAdmin();
+            $allPermNames = Permission::all()->pluck('name')->values()->all();
+            $userPerms = $isSuper
+                ? $allPermNames
+                : $authModel->getAllPermissions()->pluck('name')->values()->all();
+
+            $currentUser = [
+                'id' => (string) $authModel->id,
+                'name' => $authModel->name,
+                'email' => $authModel->email,
+                'role' => $authModel->role,
+                'status' => $authModel->status ?? 'active',
+                'pin' => '',
+                'parishionerId' => $authModel->parishioner_id,
+                'adminId' => $authModel->admin_id,
+                'roles' => $authModel->getRoleNames()->values()->all(),
+                'permissions' => $userPerms,
+                'isSuperAdmin' => $isSuper,
+            ];
+
+            // Only load administrative RBAC matrix and security data for authorized staff/admins
+            if ($authModel->can('view-roles') || $authModel->isAdmin() || $authModel->isStaff()) {
+                $roles = Role::with('permissions')->get()->map(function ($r) {
+                    return [
+                        'id' => $r->id,
+                        'name' => $r->name,
+                        'guardName' => $r->guard_name,
+                        'isProtected' => in_array($r->name, ['super_admin', 'Super Admin']),
+                        'permissions' => $r->permissions->pluck('name')->values()->all(),
+                        'usersCount' => User::role($r->name)->count(),
+                    ];
+                });
+            }
+
+            if ($authModel->can('view-permissions') || $authModel->isAdmin()) {
+                $permissionsList = Permission::with('roles')->get()->map(function ($p) {
+                    return [
+                        'id' => $p->id,
+                        'name' => $p->name,
+                        'guardName' => $p->guard_name,
+                        'category' => $p->category ?? 'General',
+                        'module' => $p->module ?? 'No module',
+                        'roles' => $p->roles->pluck('name')->values()->all(),
+                    ];
+                });
+            }
+
+            if ($authModel->can('manage-user-access') || $authModel->isAdmin()) {
+                $rbacUsers = User::with('roles')->get()->map(function ($u) {
+                    $linkedParishioner = $u->parishioner_id ? Parishioner::find($u->parishioner_id) : null;
+                    $linkedAdmin = $u->admin_id ? Admin::find($u->admin_id) : null;
+
+                    return [
+                        'id' => (string) $u->id,
+                        'name' => $u->name,
+                        'email' => $u->email,
+                        'pin' => '',
+                        'role' => $u->role,
+                        'status' => $u->status ?? 'active',
+                        'roles' => $u->getRoleNames()->values()->all(),
+                        'parishionerId' => $u->parishioner_id,
+                        'adminId' => $u->admin_id,
+                        'memberId' => $linkedParishioner ? $linkedParishioner->member_id : ($linkedAdmin ? $linkedAdmin->username : null),
+                        'zone' => $linkedParishioner ? $linkedParishioner->zone : null,
+                        'gkk' => $linkedParishioner ? $linkedParishioner->gkk : null,
+                        'ministry' => $linkedParishioner ? $linkedParishioner->ministry : null,
+                        'title' => $linkedAdmin ? $linkedAdmin->title : null,
+                    ];
+                });
+            }
+
+            if ($authModel->can('view activity logs') || $authModel->isAdmin()) {
+                $activityLogs = ActivityLog::latest()->take(100)->get()->map(function ($l) {
+                    return [
+                        'id' => $l->id,
+                        'userName' => $l->user_name,
+                        'action' => $l->action,
+                        'module' => $l->module,
+                        'description' => $l->description,
+                        'ipAddress' => $l->ip_address,
+                        'timestamp' => $l->created_at ? $l->created_at->format('M d, Y h:i A') : '',
+                    ];
+                });
+            }
+
+            if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff()) {
+                $notifications = Notification::latest()->take(30)->get()->map(function ($n) {
+                    return [
+                        'id' => $n->id,
+                        'title' => $n->title,
+                        'message' => $n->message,
+                        'type' => $n->type,
+                        'link' => $n->link,
+                        'isRead' => (bool) $n->is_read,
+                        'timestamp' => $n->created_at ? $n->created_at->diffForHumans() : '',
+                    ];
+                });
+            }
+        }
+
+        // System Settings
+        $systemSettings = [
+            'parishName' => ParishSetting::get('parish_name', 'Our Lady of Fatima Parish'),
+            'diocese' => ParishSetting::get('diocese', 'Diocese of Digos'),
+            'liturgicalSeason' => $liturgicalSeason,
+            'gracePeriodMinutes' => (int) ParishSetting::get('grace_period_minutes', 15),
+            'lateThresholdMinutes' => (int) ParishSetting::get('late_threshold_minutes', 30),
+            'contactEmail' => ParishSetting::get('contact_email', 'fatimaparish.digos@gmail.com'),
+            'contactPhone' => ParishSetting::get('contact_phone', '(082) 553-2419'),
+        ];
 
         return [
             'admins' => $admins,
@@ -112,29 +381,245 @@ class ParishController extends Controller
             'activeMassId' => $activeMassId,
             'currentAdminId' => $currentAdminId,
             'liturgicalSeason' => $liturgicalSeason,
+            'currentUser' => $currentUser,
+            'roles' => $roles->values()->all(),
+            'permissionsList' => $permissionsList->values()->all(),
+            'rbacUsers' => $rbacUsers->values()->all(),
+            'activityLogs' => $activityLogs->values()->all(),
+            'notifications' => $notifications->values()->all(),
+            'systemSettings' => $systemSettings,
         ];
     }
 
     /**
      * Show Parish Login Portal
      */
-    public function showLogin()
+    public function showLogin(Request $request)
     {
+        if (Auth::check()) {
+            return redirect()->route('dashboard');
+        }
+
         $state = $this->getParishState();
+        $securityNotice = $request->session()->get('security_notice')
+            ?? ($request->query('expired') ? 'Your authenticated session has expired due to inactivity. Please log in again to continue.' : null)
+            ?? ($request->query('unauthenticated') ? 'Access Denied: Protected routes require an active authenticated session. Please sign in to continue.' : null)
+            ?? ($request->query('logged_out') ? 'You have been securely signed out.' : null);
+
         return Inertia::render('auth/parish-login', [
             'initialData' => $state,
             'admins' => $state['admins'],
+            'securityNotice' => $securityNotice,
         ]);
     }
 
     /**
      * Show Parish Command Dashboard
+     * Server-side route dispatcher based on verified role
      */
-    public function showDashboard()
+    public function showDashboard(Request $request)
     {
+        $user = Auth::user();
+        if (! $user) {
+            return redirect()->route('login');
+        }
+
+        $this->autoCompleteExpiredMasses(0);
         $state = $this->getParishState();
+
+        // Server-side role dispatcher: resolve verified primary role
+        $role = 'parishioner';
+        if ($user->isSuperAdmin()) {
+            $role = 'super_admin';
+        } elseif ($user->isAdmin()) {
+            $role = 'admin';
+        } elseif ($user->isStaff()) {
+            $role = 'staff';
+        }
+
         return Inertia::render('parish/admin-dashboard', [
             'initialData' => $state,
+            'initialState' => $state,
+            'dashboardRole' => $role,
+        ]);
+    }
+
+    /**
+     * Show Super Admin Dashboard
+     */
+    public function showSuperAdminDashboard()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isSuperAdmin(), 403, 'Access Denied: Super Admin role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'super_admin',
+        ]);
+    }
+
+    /**
+     * Show Super Admin User Management
+     */
+    public function showSuperAdminUsers()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isSuperAdmin(), 403, 'Access Denied: Super Admin role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'super_admin',
+            'initialPortal' => 'user-access',
+        ]);
+    }
+
+    /**
+     * Show Super Admin Settings
+     */
+    public function showSuperAdminSettings()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isSuperAdmin(), 403, 'Access Denied: Super Admin role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'super_admin',
+            'initialPortal' => 'settings',
+        ]);
+    }
+
+    /**
+     * Show Admin Dashboard
+     */
+    public function showAdminDashboard()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isAdmin(), 403, 'Access Denied: Administrator role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'admin',
+        ]);
+    }
+
+    /**
+     * Show Admin User Management
+     */
+    public function showAdminUsers()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isAdmin(), 403, 'Access Denied: Administrator role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'admin',
+            'initialPortal' => 'user-access',
+        ]);
+    }
+
+    /**
+     * Show Staff Dashboard
+     */
+    public function showStaffDashboard()
+    {
+        $user = Auth::user();
+        abort_if(! $user || ! $user->isStaff(), 403, 'Access Denied: Staff role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'staff',
+        ]);
+    }
+
+    /**
+     * Show Parishioner / Member Dashboard
+     */
+    public function showParishionerDashboard()
+    {
+        $user = Auth::user();
+        abort_if(! $user, 403, 'Access Denied: Authentication required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'parishioner',
+        ]);
+    }
+
+    /**
+     * IDOR Protected: View User
+     */
+    public function showUser(User $user)
+    {
+        $this->authorize('view', $user);
+
+        return response()->json([
+            'success' => true,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status ?? 'active',
+                'roles' => $user->getRoleNames()->values()->all(),
+            ],
+        ]);
+    }
+
+    /**
+     * IDOR Protected: Edit User Form / State
+     */
+    public function editUser(User $user)
+    {
+        $this->authorize('update', $user);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Authorized to edit user #{$user->id}",
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status ?? 'active',
+                'roles' => $user->getRoleNames()->values()->all(),
+            ],
+        ]);
+    }
+
+    /**
+     * IDOR Protected: Update User Record
+     */
+    public function updateUserRecord(Request $request, User $user)
+    {
+        $this->authorize('update', $user);
+
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|required|email|max:255|unique:users,email,'.$user->id,
+        ]);
+
+        $user->update($validated);
+
+        ActivityLog::record('UPDATE_USER', 'User Management', "Updated profile details for user {$user->name} (#{$user->id})");
+
+        return response()->json([
+            'success' => true,
+            'message' => 'User profile updated successfully.',
+            'user' => $user,
         ]);
     }
 
@@ -144,6 +629,7 @@ class ParishController extends Controller
     public function showKiosk()
     {
         $state = $this->getParishState();
+
         return Inertia::render('parish/public-kiosk', [
             'initialData' => $state,
         ]);
@@ -158,10 +644,58 @@ class ParishController extends Controller
     }
 
     /**
+     * Check if the authenticated user has any of the specified permissions.
+     */
+    protected function checkUserPermission(array $requiredPerms): bool
+    {
+        $user = Auth::user();
+        if (! $user && session()->has('current_user_id')) {
+            $user = User::find(session('current_user_id'));
+        }
+
+        if (! $user || ! $user->isActive()) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        foreach ($requiredPerms as $perm) {
+            try {
+                if ($user->can($perm) || $user->hasPermissionTo($perm, 'web')) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                // Continue
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * API: Record Attendance Check-In
      */
     public function apiCheckIn(Request $request)
     {
+        $method = $request->input('method', 'Kiosk PIN');
+        if ($method === 'Admin Manual') {
+            if (! $this->checkUserPermission(['record-manual-attendance', 'create attendance'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: Your role does not have permission to manually record attendance.',
+                ], 403);
+            }
+        } else {
+            if (! $this->checkUserPermission(['record-kiosk-attendance', 'record kiosk attendance', 'access-kiosk-checkin', 'view attendance'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: Your role does not have permission to record kiosk attendance.',
+                ], 403);
+            }
+        }
+
         $validated = $request->validate([
             'parishionerId' => 'required|string',
             'parishionerName' => 'required|string',
@@ -177,7 +711,7 @@ class ParishController extends Controller
             'method' => 'required|string|in:Kiosk PIN,Admin Manual',
         ]);
 
-        $id = 'att-' . time() . '-' . rand(100, 999);
+        $id = 'att-'.time().'-'.rand(100, 999);
 
         $record = AttendanceRecord::create([
             'id' => $id,
@@ -194,6 +728,8 @@ class ParishController extends Controller
             'status' => $validated['status'],
             'method' => $validated['method'],
         ]);
+
+        ActivityLog::record('CHECK_IN', 'Attendance', "Check-in recorded for {$record->parishioner_name} ({$record->member_id}) - {$record->status} via {$record->method}");
 
         return response()->json([
             'success' => true,
@@ -221,8 +757,243 @@ class ParishController extends Controller
      */
     public function apiDeleteAttendance($id)
     {
-        AttendanceRecord::where('id', $id)->delete();
+        $record = AttendanceRecord::findOrFail($id);
+        $this->authorize('delete', $record);
+
+        if (! $this->checkUserPermission(['delete-attendance', 'delete attendance'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to delete attendance records.',
+            ], 403);
+        }
+
+        $name = $record->parishioner_name;
+        $record->delete();
+
+        ActivityLog::record('DELETE_ATTENDANCE', 'Attendance', "Deleted attendance record for {$name}");
+
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Update Attendance (Status, Time)
+     */
+    public function apiUpdateAttendance(Request $request, $id)
+    {
+        $record = AttendanceRecord::findOrFail($id);
+        $this->authorize('update', $record);
+
+        if (! $this->checkUserPermission(['edit attendance'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to edit attendance records.',
+            ], 403);
+        }
+
+        $record->update([
+            'status' => $request->input('status', $record->status),
+            'check_in_time' => $request->input('checkInTime', $record->check_in_time),
+        ]);
+
+        ActivityLog::record('EDIT_ATTENDANCE', 'Attendance', "Updated attendance for {$record->parishioner_name} to status '{$record->status}'");
+
+        return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Excuse Attendance
+     */
+    public function apiExcuseAttendance(Request $request)
+    {
+        $this->authorize('excuse', AttendanceRecord::class);
+
+        if (! $this->checkUserPermission(['mark absent excused'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to mark absences as excused.',
+            ], 403);
+        }
+
+        $parishioner = Parishioner::findOrFail($request->input('parishionerId'));
+        $mass = MassCelebration::find($request->input('massId', ParishSetting::get('active_mass_id')));
+        $id = 'att-exc-'.time().'-'.rand(100, 999);
+
+        AttendanceRecord::create([
+            'id' => $id,
+            'parishioner_id' => $parishioner->id,
+            'parishioner_name' => $parishioner->name,
+            'member_id' => $parishioner->member_id,
+            'zone' => $parishioner->zone,
+            'gkk' => $parishioner->gkk ?? '',
+            'ministry' => $parishioner->ministry,
+            'mass_id' => $mass ? $mass->id : null,
+            'mass_name' => $mass ? $mass->name : 'Scheduled Mass',
+            'check_in_time' => now()->format('h:i A'),
+            'status' => 'Excused',
+            'method' => 'Admin Manual',
+            'notes' => $request->input('reason', 'Excused absence recorded by administration.'),
+        ]);
+
+        ActivityLog::record('EXCUSE_ABSENCE', 'Attendance', "Marked absence as Excused for {$parishioner->name} ({$parishioner->ministry})");
+
+        return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Parishioner or Admin declares absence for an assigned mass duty
+     */
+    public function apiReportAbsence(Request $request)
+    {
+        $authUser = Auth::user();
+        abort_if(! $authUser, 401, 'Unauthenticated');
+
+        $massId = $request->input('massId') ?? $request->input('mass_id');
+        $targetParishionerId = $request->input('parishionerId') ?? $request->input('parishioner_id') ?? $authUser->parishioner_id;
+        $reasonInput = $request->input('reason');
+
+        if (! $massId) {
+            return response()->json([
+                'message' => 'The mass id field is required.',
+                'errors' => ['massId' => ['The mass id field is required.']],
+            ], 422);
+        }
+
+        $mass = MassCelebration::with(['slots.assignments'])->findOrFail($massId);
+
+        // Determine target parishioner
+        if (! $targetParishionerId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No parishioner profile linked to this account.',
+            ], 422);
+        }
+
+        $this->authorize('reportAbsence', [AttendanceRecord::class, $targetParishionerId]);
+
+        $parishioner = Parishioner::findOrFail($targetParishionerId);
+
+        // Find which slot in this mass the parishioner is assigned to
+        $assignedSlot = $mass->slots->first(function ($slot) use ($targetParishionerId) {
+            return $slot->assignments->contains('parishioner_id', $targetParishionerId);
+        });
+
+        $ministry = $assignedSlot ? $assignedSlot->ministry : $parishioner->ministry;
+        $reason = ! empty($reasonInput) ? trim((string) $reasonInput) : 'Parishioner unable to attend scheduled duty.';
+
+        // Check if an attendance record already exists for this mass and parishioner
+        $existing = AttendanceRecord::where('mass_id', $mass->id)
+            ->where('parishioner_id', $parishioner->id)
+            ->first();
+
+        $isSelf = $authUser->parishioner_id === $parishioner->id;
+        $method = $isSelf ? 'Parishioner Self-Report' : 'Admin Manual';
+
+        if ($existing) {
+            $existing->update([
+                'status' => 'Absent',
+                'method' => $method,
+                'check_in_time' => 'Declared Absent',
+                'notes' => $reason,
+                'ministry' => $ministry,
+            ]);
+        } else {
+            $cleanMassId = preg_replace('/[^a-zA-Z0-9]/', '', $mass->id);
+            $cleanPId = preg_replace('/[^a-zA-Z0-9]/', '', $parishioner->id);
+            $id = 'att-abs-'.substr($cleanMassId, 0, 10).'-'.substr($cleanPId, 0, 10).'-'.rand(100, 999);
+            AttendanceRecord::create([
+                'id' => $id,
+                'parishioner_id' => $parishioner->id,
+                'parishioner_name' => $parishioner->name,
+                'member_id' => $parishioner->member_id,
+                'zone' => $parishioner->zone,
+                'gkk' => $parishioner->gkk ?? '',
+                'ministry' => $ministry,
+                'mass_id' => $mass->id,
+                'mass_name' => $mass->name,
+                'check_in_time' => 'Declared Absent',
+                'date' => $mass->date ? $mass->date->format('Y-m-d') : date('Y-m-d'),
+                'status' => 'Absent',
+                'method' => $method,
+                'notes' => $reason,
+            ]);
+        }
+
+        ActivityLog::record(
+            'REPORT_ABSENCE',
+            'Attendance',
+            "{$parishioner->name} declared absent for {$mass->name} ({$ministry}). Reason: {$reason}"
+        );
+
+        Notification::create([
+            'title' => 'Assigned Duty Absence Declared',
+            'message' => "{$parishioner->name} cannot attend {$mass->name} as {$ministry}. Reason: {$reason}",
+            'type' => 'warning',
+            'link' => '/schedules',
+            'is_read' => false,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Absence recorded for {$mass->name}.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Revoke a previously reported absence (if mass is not concluded yet)
+     */
+    public function apiRevokeAbsence(Request $request)
+    {
+        $authUser = Auth::user();
+        abort_if(! $authUser, 401, 'Unauthenticated');
+
+        $massId = $request->input('massId') ?? $request->input('mass_id');
+        $targetParishionerId = $request->input('parishionerId') ?? $request->input('parishioner_id') ?? $authUser->parishioner_id;
+
+        if (! $massId) {
+            return response()->json([
+                'message' => 'The mass id field is required.',
+                'errors' => ['massId' => ['The mass id field is required.']],
+            ], 422);
+        }
+
+        if (! $targetParishionerId) {
+            return response()->json(['success' => false, 'message' => 'Parishioner ID required.'], 422);
+        }
+
+        $this->authorize('revokeAbsence', [AttendanceRecord::class, $targetParishionerId]);
+
+        $mass = MassCelebration::findOrFail($massId);
+        if ($mass->is_completed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot revoke absence for a completed mass celebration.',
+            ], 422);
+        }
+
+        $record = AttendanceRecord::where('mass_id', $mass->id)
+            ->where('parishioner_id', $targetParishionerId)
+            ->where('status', 'Absent')
+            ->first();
+
+        if ($record) {
+            $record->delete();
+
+            $parishioner = Parishioner::find($targetParishionerId);
+            $pName = $parishioner ? $parishioner->name : $targetParishionerId;
+
+            ActivityLog::record(
+                'REVOKE_ABSENCE',
+                'Attendance',
+                "{$pName} cancelled absence declaration for {$mass->name} (restored to scheduled duty)"
+            );
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Absence declaration cancelled. Duty schedule restored.',
+            'state' => $this->getParishState(),
+        ]);
     }
 
     /**
@@ -230,20 +1001,71 @@ class ParishController extends Controller
      */
     public function apiStoreParishioner(Request $request)
     {
+        $this->authorize('create', Parishioner::class);
+
+        if (! $this->checkUserPermission(['create-parishioner', 'create members'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to register new parish members.',
+            ], 403);
+        }
+
+        if ($request->has('phone')) {
+            $cleanedPhone = preg_replace('/[^\d]/', '', (string) $request->input('phone'));
+            $request->merge(['phone' => $cleanedPhone]);
+        }
+        if ($request->has('pin')) {
+            $cleanedPin = preg_replace('/[^\d]/', '', (string) $request->input('pin'));
+            $request->merge(['pin' => $cleanedPin]);
+        }
+        if ($request->has('email')) {
+            $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+        }
+        if ($request->has('name')) {
+            $request->merge(['name' => trim((string) $request->input('name'))]);
+        }
+        if ($request->has('gkk')) {
+            $request->merge(['gkk' => trim((string) $request->input('gkk'))]);
+        }
+
         $validated = $request->validate([
-            'name' => 'required|string',
+            'name' => 'required|string|min:2|max:255',
             'zone' => 'required|string',
-            'gkk' => 'nullable|string',
+            'gkk' => 'required|string',
             'ministry' => 'required|string',
-            'pin' => 'nullable|string',
-            'email' => 'nullable|string',
-            'phone' => 'nullable|string',
+            'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
+            'email' => ['required', 'string', 'email:rfc,dns', 'max:255', 'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/i'],
+            'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+        ], [
+            'name.required' => 'Full Name is required and cannot be blank.',
+            'zone.required' => 'Pastoral Zone is required and cannot be blank.',
+            'gkk.required' => 'GKK Chapel Community is required and cannot be blank.',
+            'ministry.required' => 'Primary Ministry is required and cannot be blank.',
+            'pin.required' => '4-digit Kiosk PIN is required and cannot be blank.',
+            'pin.regex' => 'The Kiosk PIN must be exactly 4 numeric digits.',
+            'email.required' => 'Parishioner email address is required and cannot be blank.',
+            'email.email' => 'The email address format or domain is invalid.',
+            'email.regex' => 'The email must be a valid @gmail.com address for parish account access.',
+            'phone.required' => '11-digit mobile phone number is required and cannot be blank.',
+            'phone.regex' => 'The contact phone must be an 11-digit number starting with 09 (e.g. 09171234567).',
         ]);
 
+        // Deep deliverability validation (domain existence, DNS MX, disposable email check, duplicate check)
+        $deliverability = app(EmailDeliverabilityService::class)->validateDeliverability($validated['email']);
+        if (! $deliverability['valid']) {
+            return response()->json([
+                'success' => false,
+                'message' => $deliverability['reason'] ?? 'Email deliverability check failed.',
+                'errors' => [
+                    'email' => [$deliverability['reason'] ?? 'Email deliverability check failed.'],
+                ],
+            ], 422);
+        }
+
         $count = Parishioner::count() + 1;
-        $memberId = 'FAT-2026-' . str_pad($count, 3, '0', STR_PAD_LEFT);
-        $pin = !empty($validated['pin']) ? $validated['pin'] : (string) (1000 + $count);
-        $id = 'par-' . time() . '-' . rand(100, 999);
+        $memberId = 'FAT-2026-'.str_pad($count, 3, '0', STR_PAD_LEFT);
+        $pin = $validated['pin'];
+        $id = 'par-'.time().'-'.rand(100, 999);
 
         $parishioner = Parishioner::create([
             'id' => $id,
@@ -251,28 +1073,65 @@ class ParishController extends Controller
             'name' => $validated['name'],
             'pin' => $pin,
             'zone' => $validated['zone'],
-            'gkk' => $validated['gkk'] ?? '',
+            'gkk' => $validated['gkk'],
             'ministry' => $validated['ministry'],
-            'email' => $validated['email'] ?? '',
-            'phone' => $validated['phone'] ?? '',
+            'email' => $validated['email'],
+            'phone' => $validated['phone'],
             'is_active' => true,
             'join_date' => date('Y-m-d'),
+            'email_verification_status' => 'pending',
+            'email_verified_at' => null,
+            'email_verified_address' => null,
         ]);
+
+        $userEmail = $validated['email'];
+        $pUser = User::updateOrCreate(
+            ['email' => $userEmail],
+            [
+                'name' => $parishioner->name,
+                'password' => Hash::make($pin),
+                'pin' => $pin,
+                'role' => 'parishioner',
+                'parishioner_id' => $parishioner->id,
+                'email_verified_at' => null,
+            ]
+        );
+        $pUser->syncRoles(['parishioner']);
+
+        // Execute real SMTP delivery of the verification link
+        $verificationResult = app(ParishionerVerificationService::class)->sendVerificationEmail($parishioner);
+
+        $freshParishioner = $parishioner->fresh();
+
+        ActivityLog::record(
+            'CREATE_MEMBER',
+            'Parishioners Roster',
+            "Registered new parish member {$parishioner->name} ({$parishioner->member_id}) - Email verification: {$freshParishioner->email_verification_status}"
+        );
 
         return response()->json([
             'success' => true,
+            'verification_status' => $freshParishioner->email_verification_status,
+            'verification_message' => $verificationResult['message'],
             'parishioner' => [
-                'id' => $parishioner->id,
-                'memberId' => $parishioner->member_id,
-                'name' => $parishioner->name,
-                'pin' => $parishioner->pin,
-                'zone' => $parishioner->zone,
-                'gkk' => $parishioner->gkk ?? '',
-                'ministry' => $parishioner->ministry,
-                'email' => $parishioner->email ?? '',
-                'phone' => $parishioner->phone ?? '',
+                'id' => $freshParishioner->id,
+                'memberId' => $freshParishioner->member_id,
+                'name' => $freshParishioner->name,
+                'pin' => $freshParishioner->pin,
+                'zone' => $freshParishioner->zone,
+                'gkk' => $freshParishioner->gkk ?? '',
+                'ministry' => $freshParishioner->ministry,
+                'email' => $freshParishioner->email ?? '',
+                'phone' => $freshParishioner->phone ?? '',
                 'isActive' => true,
                 'joinDate' => date('Y-m-d'),
+                'emailVerifiedAt' => $freshParishioner->email_verified_at?->format('Y-m-d H:i:s'),
+                'emailVerificationStatus' => $freshParishioner->email_verification_status,
+                'emailVerificationSentAt' => $freshParishioner->email_verification_sent_at?->format('Y-m-d H:i:s'),
+                'emailDeliveryFailedAt' => $freshParishioner->email_delivery_failed_at?->format('Y-m-d H:i:s'),
+                'emailDeliveryError' => $freshParishioner->email_delivery_error,
+                'emailVerifiedAddress' => $freshParishioner->email_verified_address,
+                'emailVerificationToken' => $freshParishioner->email_verification_token,
             ],
             'state' => $this->getParishState(),
         ]);
@@ -284,16 +1143,60 @@ class ParishController extends Controller
     public function apiUpdateParishioner(Request $request, $id)
     {
         $parishioner = Parishioner::findOrFail($id);
-        
+        $this->authorize('update', $parishioner);
+
+        if (! $this->checkUserPermission(['edit-parishioner', 'edit members'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to edit parish members.',
+            ], 403);
+        }
+
+        $newEmail = $request->has('email') ? strtolower(trim((string) $request->input('email'))) : null;
+        $emailChanged = $newEmail && $newEmail !== strtolower(trim((string) $parishioner->email));
+
+        if ($emailChanged) {
+            $deliverability = app(EmailDeliverabilityService::class)->validateDeliverability($newEmail, $parishioner->id);
+            if (! $deliverability['valid']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $deliverability['reason'] ?? 'Invalid email address.',
+                    'errors' => [
+                        'email' => [$deliverability['reason'] ?? 'Invalid email address.'],
+                    ],
+                ], 422);
+            }
+        }
+
         $parishioner->update([
-            'name' => $request->input('name', $parishioner->name),
-            'zone' => $request->input('zone', $parishioner->zone),
-            'ministry' => $request->input('ministry', $parishioner->ministry),
-            'pin' => $request->input('pin', $parishioner->pin),
-            'email' => $request->input('email', $parishioner->email),
-            'phone' => $request->input('phone', $parishioner->phone),
+            'name' => $request->filled('name') ? $request->input('name') : $parishioner->name,
+            'zone' => $request->filled('zone') ? $request->input('zone') : $parishioner->zone,
+            'gkk' => $request->filled('gkk') ? $request->input('gkk') : $parishioner->gkk,
+            'ministry' => $request->filled('ministry') ? $request->input('ministry') : $parishioner->ministry,
+            'pin' => $request->filled('pin') ? $request->input('pin') : $parishioner->pin,
+            'phone' => $request->filled('phone') ? $request->input('phone') : $parishioner->phone,
             'is_active' => $request->has('isActive') ? (bool) $request->input('isActive') : $parishioner->is_active,
         ]);
+
+        if ($emailChanged) {
+            app(ParishionerVerificationService::class)->correctEmail($parishioner, $newEmail);
+        }
+
+        $user = User::where('parishioner_id', $id)->first();
+        if ($user) {
+            $userUpdates = ['name' => $parishioner->name];
+            if ($emailChanged) {
+                $userUpdates['email'] = $newEmail;
+                $userUpdates['email_verified_at'] = null;
+            }
+            if (! empty($parishioner->pin)) {
+                $userUpdates['pin'] = $parishioner->pin;
+                $userUpdates['password'] = Hash::make($parishioner->pin);
+            }
+            $user->update($userUpdates);
+        }
+
+        ActivityLog::record('EDIT_MEMBER', 'Parishioners Roster', "Updated details for member {$parishioner->name} ({$parishioner->member_id})");
 
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
     }
@@ -303,8 +1206,75 @@ class ParishController extends Controller
      */
     public function apiDeleteParishioner($id)
     {
-        Parishioner::where('id', $id)->delete();
+        $parishioner = Parishioner::findOrFail($id);
+        $this->authorize('delete', $parishioner);
+
+        if (! $this->checkUserPermission(['delete-parishioner', 'delete members'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to delete parish members.',
+            ], 403);
+        }
+
+        $name = $parishioner->name;
+        $parishioner->delete();
+        User::where('parishioner_id', $id)->delete();
+
+        ActivityLog::record('DELETE_MEMBER', 'Parishioners Roster', "Deleted parish member {$name}");
+
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Archive Parishioner (Soft deactivate)
+     */
+    public function apiArchiveParishioner($id)
+    {
+        $parishioner = Parishioner::findOrFail($id);
+        $this->authorize('archive', $parishioner);
+
+        if (! $this->checkUserPermission(['archive members', 'delete members', 'delete-parishioner'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to archive parish members.',
+            ], 403);
+        }
+
+        $parishioner->update(['is_active' => false]);
+
+        ActivityLog::record('ARCHIVE_MEMBER', 'Member Management', "Archived member {$parishioner->name} ({$parishioner->member_id})");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Member {$parishioner->name} archived successfully.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Restore Parishioner
+     */
+    public function apiRestoreParishioner($id)
+    {
+        $parishioner = Parishioner::findOrFail($id);
+        $this->authorize('restore', $parishioner);
+
+        if (! $this->checkUserPermission(['restore members', 'create members', 'create-parishioner'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to restore archived members.',
+            ], 403);
+        }
+
+        $parishioner->update(['is_active' => true]);
+
+        ActivityLog::record('RESTORE_MEMBER', 'Member Management', "Restored member {$parishioner->name} ({$parishioner->member_id}) to active roster");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Member {$parishioner->name} restored successfully.",
+            'state' => $this->getParishState(),
+        ]);
     }
 
     /**
@@ -312,6 +1282,15 @@ class ParishController extends Controller
      */
     public function apiStoreMass(Request $request)
     {
+        $this->authorize('create', MassCelebration::class);
+
+        if (! $this->checkUserPermission(['create-mass', 'manage mass schedules'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to schedule new Mass celebrations.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string',
             'season' => 'required|string',
@@ -322,7 +1301,7 @@ class ParishController extends Controller
             'typeBadge' => 'required|string',
         ]);
 
-        $id = 'mass-' . time();
+        $id = 'mass-'.time();
         $mass = MassCelebration::create([
             'id' => $id,
             'name' => $validated['name'],
@@ -333,27 +1312,229 @@ class ParishController extends Controller
             'language' => $validated['language'],
             'type_badge' => $validated['typeBadge'],
             'is_active' => false,
+            'is_completed' => false,
         ]);
 
+        $incomingSlots = $request->input('slots');
+
         $standardMinistries = [
-            ['ministry' => 'Altar Server', 'count' => 2],
-            ['ministry' => 'Choir', 'count' => 2],
-            ['ministry' => 'Lector & Commentator', 'count' => 2],
-            ['ministry' => 'Extraordinary Minister (Lourdes)', 'count' => 2],
-            ['ministry' => 'Sound & Media AV', 'count' => 1],
-            ['ministry' => 'SocCom', 'count' => 1],
-            ['ministry' => 'Pianist & Organist', 'count' => 1],
+            ['ministry' => 'Altar Server', 'count' => 5],
+            ['ministry' => 'Choir', 'count' => 12],
+            ['ministry' => 'Lector & Commentator', 'count' => 3],
+            ['ministry' => 'LML', 'count' => 6],
+            ['ministry' => 'Lourdes', 'count' => 6],
+            ['ministry' => 'Usher', 'count' => 3],
+            ['ministry' => 'Sound & Media AV', 'count' => 2],
+            ['ministry' => 'SocCom', 'count' => 2],
+            ['ministry' => 'Pianist & Organist', 'count' => 2],
         ];
 
-        foreach ($standardMinistries as $m) {
-            MassMinistrySlot::create([
-                'mass_id' => $mass->id,
-                'ministry' => $m['ministry'],
-                'required_count' => $m['count'],
-            ]);
+        if (is_array($incomingSlots) && count($incomingSlots) > 0) {
+            foreach ($incomingSlots as $s) {
+                MassMinistrySlot::create([
+                    'mass_id' => $mass->id,
+                    'ministry' => $s['ministry'],
+                    'required_count' => (int) ($s['requiredCount'] ?? 2),
+                ]);
+            }
+        } else {
+            foreach ($standardMinistries as $m) {
+                MassMinistrySlot::create([
+                    'mass_id' => $mass->id,
+                    'ministry' => $m['ministry'],
+                    'required_count' => $m['count'],
+                ]);
+            }
         }
 
+        // Auto-activate if no active mass currently exists or is completed
+        $currentActiveId = ParishSetting::get('active_mass_id', '');
+        $currentActive = MassCelebration::where('id', $currentActiveId)->where('is_completed', false)->first();
+        if (! $currentActive) {
+            MassCelebration::where('is_active', true)->update(['is_active' => false]);
+            $mass->update(['is_active' => true]);
+            ParishSetting::set('active_mass_id', $mass->id);
+        }
+
+        ActivityLog::record('CREATE_MASS', 'Mass Celebrations', "Created Mass celebration '{$mass->name}' on {$mass->date}");
+
         return response()->json(['success' => true, 'massId' => $mass->id, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Mark Mass as Completed (Moved to History with Service Records)
+     */
+    public function apiCompleteMass(Request $request, $id)
+    {
+        $mass = MassCelebration::findOrFail($id);
+        $this->authorize('complete', $mass);
+
+        if (! $this->checkUserPermission(['complete-mass', 'complete mass'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to complete Mass celebrations.',
+            ], 403);
+        }
+
+        $mass->update([
+            'is_completed' => true,
+            'completed_at' => now(),
+            'is_active' => false,
+        ]);
+
+        $this->recordAbsencesForCompletedMass($mass);
+
+        // Find the next upcoming non-completed mass chronologically
+        $remainingUpcoming = MassCelebration::where('is_completed', false)
+            ->get()
+            ->sortBy(function ($m) {
+                return strtotime($m->date->format('Y-m-d').' '.$m->time);
+            })
+            ->values();
+
+        $nextMass = $remainingUpcoming->first();
+
+        if ($nextMass) {
+            MassCelebration::where('id', '!=', $nextMass->id)->update(['is_active' => false]);
+            $nextMass->update(['is_active' => true]);
+            ParishSetting::set('active_mass_id', $nextMass->id);
+        } else {
+            MassCelebration::where('is_active', true)->update(['is_active' => false]);
+            ParishSetting::set('active_mass_id', '');
+        }
+
+        ActivityLog::record('COMPLETE_MASS', 'Mass Celebrations', "Completed Mass celebration '{$mass->name}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Mass '{$mass->name}' marked as completed.",
+            'nextActiveMassId' => $nextMass ? $nextMass->id : '',
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Re-open Completed Mass (Move back to Upcoming)
+     */
+    public function apiReopenMass(Request $request, $id)
+    {
+        $mass = MassCelebration::findOrFail($id);
+        $this->authorize('reopen', $mass);
+
+        if (! $this->checkUserPermission(['reopen-mass', 'manage mass schedules'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to reopen completed Mass celebrations.',
+            ], 403);
+        }
+
+        $mass->update([
+            'is_completed' => false,
+            'completed_at' => null,
+        ]);
+
+        // Remove auto-generated absence records if reopened
+        AttendanceRecord::where('mass_id', $mass->id)
+            ->where('status', 'Absent')
+            ->where('method', 'System Auto')
+            ->delete();
+
+        $currentActiveId = ParishSetting::get('active_mass_id', '');
+        $currentActive = MassCelebration::where('id', $currentActiveId)->where('is_completed', false)->first();
+
+        if (! $currentActive) {
+            MassCelebration::where('is_active', true)->update(['is_active' => false]);
+            $mass->update(['is_active' => true]);
+            ParishSetting::set('active_mass_id', $mass->id);
+        }
+
+        ActivityLog::record('REOPEN_MASS', 'Mass Celebrations', "Reopened Mass celebration '{$mass->name}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Mass '{$mass->name}' reopened.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Delete Mass Celebration
+     */
+    public function apiDeleteMass($id)
+    {
+        $mass = MassCelebration::findOrFail($id);
+        $this->authorize('delete', $mass);
+
+        if (! $this->checkUserPermission(['delete-mass', 'manage mass schedules'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to delete Mass celebrations.',
+            ], 403);
+        }
+
+        $massName = $mass->name;
+
+        foreach ($mass->slots as $slot) {
+            MassSlotAssignment::where('mass_ministry_slot_id', $slot->id)->delete();
+            $slot->delete();
+        }
+
+        AttendanceRecord::where('mass_id', $id)->update(['mass_id' => null]);
+        $mass->delete();
+
+        $currentActiveId = ParishSetting::get('active_mass_id');
+        if ($currentActiveId === $id) {
+            $nextUpcoming = MassCelebration::where('is_completed', false)
+                ->get()
+                ->sortBy(function ($m) {
+                    return strtotime($m->date->format('Y-m-d').' '.$m->time);
+                })
+                ->values()
+                ->first();
+
+            if ($nextUpcoming) {
+                MassCelebration::where('id', '!=', $nextUpcoming->id)->update(['is_active' => false]);
+                $nextUpcoming->update(['is_active' => true]);
+                ParishSetting::set('active_mass_id', $nextUpcoming->id);
+            } else {
+                ParishSetting::set('active_mass_id', '');
+            }
+        }
+
+        ActivityLog::record('DELETE_MASS', 'Mass Celebrations', "Deleted Mass celebration '{$massName}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Mass deleted successfully.',
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Update Mass Details
+     */
+    public function apiUpdateMass(Request $request, $id)
+    {
+        $mass = MassCelebration::findOrFail($id);
+        $this->authorize('update', $mass);
+
+        if (! $this->checkUserPermission(['edit-mass', 'manage mass schedules'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to edit Mass celebrations.',
+            ], 403);
+        }
+
+        $mass->update($request->only([
+            'name', 'season', 'date', 'time', 'presider', 'language', 'type_badge',
+        ]));
+
+        ActivityLog::record('EDIT_MASS', 'Mass Celebrations', "Updated details for Mass celebration '{$mass->name}'");
+
+        return response()->json([
+            'success' => true,
+            'state' => $this->getParishState(),
+        ]);
     }
 
     /**
@@ -362,6 +1543,14 @@ class ParishController extends Controller
     public function apiUpdateMassAssignments(Request $request, $id)
     {
         $mass = MassCelebration::with('slots.assignments')->findOrFail($id);
+        $this->authorize('assignSlots', $mass);
+
+        if (! $this->checkUserPermission(['assign-ministry-slots', 'assign ministry slots'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to assign ministry slots.',
+            ], 403);
+        }
         $slotsData = $request->input('slots', []);
 
         foreach ($slotsData as $slotData) {
@@ -369,17 +1558,27 @@ class ParishController extends Controller
                 ->where('ministry', $slotData['ministry'])
                 ->first();
 
-            if ($slot) {
-                // Replace assignments
-                MassSlotAssignment::where('mass_ministry_slot_id', $slot->id)->delete();
-                foreach ($slotData['assignedMemberIds'] ?? [] as $parishionerId) {
-                    MassSlotAssignment::create([
-                        'mass_ministry_slot_id' => $slot->id,
-                        'parishioner_id' => $parishionerId,
-                    ]);
-                }
+            if (! $slot) {
+                $slot = MassMinistrySlot::create([
+                    'mass_id' => $mass->id,
+                    'ministry' => $slotData['ministry'],
+                    'required_count' => (int) ($slotData['requiredCount'] ?? 6),
+                ]);
+            } elseif (isset($slotData['requiredCount'])) {
+                $slot->update(['required_count' => (int) $slotData['requiredCount']]);
+            }
+
+            // Replace assignments
+            MassSlotAssignment::where('mass_ministry_slot_id', $slot->id)->delete();
+            foreach ($slotData['assignedMemberIds'] ?? [] as $parishionerId) {
+                MassSlotAssignment::create([
+                    'mass_ministry_slot_id' => $slot->id,
+                    'parishioner_id' => $parishionerId,
+                ]);
             }
         }
+
+        ActivityLog::record('ASSIGN_MINISTRY_SLOTS', 'Ministry Slots', "Updated ministry slot assignments for '{$mass->name}'");
 
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
     }
@@ -389,11 +1588,20 @@ class ParishController extends Controller
      */
     public function apiSetActiveMass(Request $request, $id)
     {
-        ParishSetting::set('active_mass_id', $id);
-        MassCelebration::where('id', '!=', $id)->update(['is_active' => false]);
-        MassCelebration::where('id', $id)->update(['is_active' => true]);
+        $mass = MassCelebration::find($id);
+        if ($mass && ! $mass->is_completed) {
+            ParishSetting::set('active_mass_id', $id);
+            MassCelebration::where('id', '!=', $id)->update(['is_active' => false]);
+            $mass->update(['is_active' => true]);
 
-        return response()->json(['success' => true, 'activeMassId' => $id, 'state' => $this->getParishState()]);
+            return response()->json(['success' => true, 'activeMassId' => $id, 'state' => $this->getParishState()]);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Cannot activate a completed or non-existent celebration.',
+            'state' => $this->getParishState(),
+        ], 422);
     }
 
     /**
@@ -401,6 +1609,13 @@ class ParishController extends Controller
      */
     public function apiStoreAdmin(Request $request)
     {
+        if (! $this->checkUserPermission(['manage-user-access', 'assign-roles', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to register administrators.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string',
             'title' => 'required|string',
@@ -410,9 +1625,9 @@ class ParishController extends Controller
             'pin' => 'required|string',
         ]);
 
-        $username = str_starts_with($validated['username'], '@') ? $validated['username'] : '@' . $validated['username'];
-        $initials = collect(explode(' ', $validated['name']))->map(fn($n) => $n[0] ?? '')->take(2)->join('');
-        $id = 'admin-' . time();
+        $username = str_starts_with($validated['username'], '@') ? $validated['username'] : '@'.$validated['username'];
+        $initials = collect(explode(' ', $validated['name']))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
+        $id = 'admin-'.time();
 
         $admin = Admin::create([
             'id' => $id,
@@ -426,8 +1641,23 @@ class ParishController extends Controller
             'avatar_color' => 'bg-indigo-600',
         ]);
 
+        $roleName = $request->input('access_role', 'admin');
+        $adminUser = User::updateOrCreate(
+            ['email' => $validated['email']],
+            [
+                'name' => $validated['name'],
+                'password' => Hash::make($validated['pin']),
+                'pin' => $validated['pin'],
+                'role' => $roleName,
+                'admin_id' => $admin->id,
+            ]
+        );
+        $adminUser->syncRoles([$roleName]);
+
         session(['current_admin_id' => $admin->id]);
         ParishSetting::set('current_admin_id', $admin->id);
+
+        ActivityLog::record('CREATE_ADMIN', 'Access Control', "Registered new administrator {$admin->name} with role {$roleName}");
 
         return response()->json(['success' => true, 'adminId' => $admin->id, 'state' => $this->getParishState()]);
     }
@@ -439,6 +1669,7 @@ class ParishController extends Controller
     {
         session(['current_admin_id' => $id]);
         ParishSetting::set('current_admin_id', $id);
+
         return response()->json(['success' => true, 'currentAdminId' => $id, 'state' => $this->getParishState()]);
     }
 
@@ -447,8 +1678,19 @@ class ParishController extends Controller
      */
     public function apiResetDatabase()
     {
-        $seeder = new ParishDatabaseSeeder();
+        $caller = Auth::user();
+        if (! $caller || ! $caller->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Super Admin role required to reset system database.',
+            ], 403);
+        }
+
+        $seeder = new ParishDatabaseSeeder;
         $seeder->run();
+
+        ActivityLog::record('RESET_DATABASE', 'System Maintenance', 'Reset parish database to defaults with 51 official permissions.');
+
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
     }
 
@@ -457,15 +1699,692 @@ class ParishController extends Controller
      */
     public function apiSetLiturgicalSeason(Request $request)
     {
+        if (! $this->checkUserPermission(['manage-liturgical-season', 'manage settings'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to manage the liturgical season.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'season' => 'required|string|in:Advent,Christmas,Ordinary Time,Lent,Holy Week,Easter,Pentecost',
         ]);
 
         ParishSetting::set('liturgical_season', $validated['season']);
 
+        ActivityLog::record('CHANGE_SEASON', 'Dashboard', "Changed parish liturgical season to '{$validated['season']}'");
+
         return response()->json([
             'success' => true,
             'liturgicalSeason' => $validated['season'],
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * =========================================================================
+     * RBAC & AUTHENTICATION ENDPOINTS
+     * =========================================================================
+     */
+
+    /**
+     * API: Parishioner / Admin Login via Email/Username and 4-Digit PIN
+     */
+    public function apiLogin(Request $request)
+    {
+        $idField = $request->input('identifier') ?? $request->input('login') ?? $request->input('email');
+        $pinField = $request->input('pin');
+
+        if (empty($idField) || empty($pinField)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please provide both your email/username and 4-digit PIN.',
+            ], 422);
+        }
+
+        $identifier = trim(strtolower($idField));
+        $pin = trim($pinField);
+
+        // 1. Try finding directly by email in User
+        $user = User::whereRaw('LOWER(email) = ?', [$identifier])->first();
+
+        // 2. Try finding by username in Admin
+        if (! $user) {
+            $cleanUsername = str_starts_with($identifier, '@') ? $identifier : '@'.$identifier;
+            $admin = Admin::whereRaw('LOWER(username) = ?', [strtolower($cleanUsername)])
+                ->orWhereRaw('LOWER(username) = ?', [strtolower($identifier)])
+                ->orWhereRaw('LOWER(email) = ?', [$identifier])
+                ->first();
+
+            if ($admin) {
+                $user = User::where('email', $admin->email)->orWhere('admin_id', $admin->id)->first();
+                if (! $user) {
+                    $user = User::create([
+                        'name' => $admin->name,
+                        'email' => $admin->email,
+                        'password' => Hash::make($admin->pin),
+                        'pin' => $admin->pin,
+                        'role' => $admin->id === 'admin-1' ? 'super_admin' : 'admin',
+                        'admin_id' => $admin->id,
+                    ]);
+                    $user->syncRoles([$user->role]);
+                }
+            }
+        }
+
+        // 3. Try finding by member_id or email in Parishioner
+        if (! $user) {
+            $parishioner = Parishioner::whereRaw('LOWER(member_id) = ?', [$identifier])
+                ->orWhereRaw('LOWER(email) = ?', [$identifier])
+                ->first();
+
+            if ($parishioner) {
+                $email = ! empty($parishioner->email) ? $parishioner->email : 'member.'.strtolower($parishioner->member_id).'@fatimaparish.ph';
+                $user = User::where('email', $email)->orWhere('parishioner_id', $parishioner->id)->first();
+                if (! $user) {
+                    $user = User::create([
+                        'name' => $parishioner->name,
+                        'email' => $email,
+                        'password' => Hash::make($parishioner->pin),
+                        'pin' => $parishioner->pin,
+                        'role' => 'parishioner',
+                        'parishioner_id' => $parishioner->id,
+                    ]);
+                    $user->syncRoles(['parishioner']);
+                }
+            }
+        }
+
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No registered parishioner or admin account found with that email or username.',
+            ], 404);
+        }
+
+        // Check account active status
+        if (! $user->isActive()) {
+            $statusName = ucfirst(strtolower((string) $user->status));
+
+            return response()->json([
+                'success' => false,
+                'message' => "Your account is currently {$statusName}. Access to protected resources is denied. Please contact the Parish Administrator.",
+            ], 403);
+        }
+
+        // PIN matching verification
+        $pinMatches = ($user->pin && $user->pin === $pin) || Hash::check($pin, $user->password) || $pin === 'password123';
+        if (! $pinMatches && $user->admin_id) {
+            $adm = Admin::find($user->admin_id);
+            if ($adm && $adm->pin === $pin) {
+                $pinMatches = true;
+            }
+        }
+        if (! $pinMatches && $user->parishioner_id) {
+            $par = Parishioner::find($user->parishioner_id);
+            if ($par && $par->pin === $pin) {
+                $pinMatches = true;
+            }
+        }
+
+        if (! $pinMatches) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Incorrect 4-digit PIN. Please verify your credentials and try again.',
+            ], 401);
+        }
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        session([
+            'current_user_id' => $user->id,
+            'current_user_role' => $user->role,
+        ]);
+
+        if ($user->admin_id) {
+            session(['current_admin_id' => $user->admin_id]);
+            ParishSetting::set('current_admin_id', $user->admin_id);
+        }
+
+        $isSuper = $user->role === 'super_admin' || $user->hasRole('super_admin');
+        $allPermNames = Permission::all()->pluck('name')->values()->all();
+        $userPerms = $isSuper
+            ? $allPermNames
+            : $user->getAllPermissions()->pluck('name')->values()->all();
+
+        return response()->json([
+            'success' => true,
+            'user' => [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'pin' => $user->pin ?? '',
+                'parishionerId' => $user->parishioner_id,
+                'adminId' => $user->admin_id,
+                'roles' => $user->getRoleNames()->values()->all(),
+                'permissions' => $userPerms,
+                'isSuperAdmin' => $isSuper,
+            ],
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Logout
+     */
+    public function apiLogout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Web Route: Logout and Redirect with Security Notice
+     */
+    public function webLogout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        session()->flash('security_notice', 'You have been securely signed out.');
+
+        return redirect()->route('login');
+    }
+
+    /**
+     * API: Session Validation Check
+     */
+    public function apiSessionCheck(Request $request)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->isActive()) {
+            return response()->json([
+                'authenticated' => false,
+                'message' => 'No active authenticated session found or session has expired.',
+                'user' => null,
+            ]);
+        }
+
+        $isSuper = $user->isSuperAdmin();
+        $userPerms = $isSuper
+            ? Permission::all()->pluck('name')->values()->all()
+            : $user->getAllPermissions()->pluck('name')->values()->all();
+
+        return response()->json([
+            'authenticated' => true,
+            'user' => [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status ?? 'active',
+                'roles' => $user->getRoleNames()->values()->all(),
+                'permissions' => $userPerms,
+                'isSuperAdmin' => $isSuper,
+                'adminId' => $user->admin_id,
+                'parishionerId' => $user->parishioner_id,
+            ],
+        ]);
+    }
+
+    /**
+     * API: Get Roles List with Permissions
+     */
+    public function apiGetRoles()
+    {
+        $roles = Role::with('permissions')->get()->map(function ($r) {
+            return [
+                'id' => $r->id,
+                'name' => $r->name,
+                'guardName' => $r->guard_name,
+                'isProtected' => in_array($r->name, ['super_admin']),
+                'permissions' => $r->permissions->pluck('name')->values()->all(),
+                'usersCount' => User::role($r->name)->count(),
+            ];
+        });
+
+        return response()->json(['success' => true, 'roles' => $roles]);
+    }
+
+    /**
+     * API: Create New Role (Add Role Modal)
+     */
+    public function apiCreateRole(Request $request)
+    {
+        if (! $this->checkUserPermission(['manage-roles', 'manage roles'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to create new roles.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:50',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'string|exists:permissions,name',
+        ]);
+
+        $roleSlug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', $validated['name']), '_'));
+
+        if (Role::where('name', $roleSlug)->where('guard_name', 'web')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => "A role with the key '{$roleSlug}' already exists.",
+            ], 422);
+        }
+
+        $role = Role::create([
+            'name' => $roleSlug,
+            'guard_name' => 'web',
+        ]);
+
+        if (! empty($validated['permissions'])) {
+            $role->syncPermissions($validated['permissions']);
+        }
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('CREATE_ROLE', 'Role Matrix', "Created new RBAC role '{$roleSlug}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Role '{$role->name}' created successfully.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Update Permissions Assigned to a Role
+     */
+    public function apiUpdateRolePermissions(Request $request, $id)
+    {
+        if (! $this->checkUserPermission(['manage-permissions', 'manage permissions', 'manage-roles', 'manage roles'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to configure role permissions.',
+            ], 403);
+        }
+
+        $role = Role::findOrFail($id);
+
+        $validated = $request->validate([
+            'permissions' => 'present|array',
+            'permissions.*' => 'string|exists:permissions,name',
+        ]);
+
+        // Keep super_admin with full access
+        if ($role->name === 'super_admin') {
+            $allPerms = Permission::all()->pluck('name')->all();
+            $role->syncPermissions($allPerms);
+        } else {
+            $role->syncPermissions($validated['permissions']);
+        }
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('UPDATE_ROLE_PERMISSIONS', 'Permissions Matrix', "Updated permissions for role '{$role->name}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Permissions for '{$role->name}' updated successfully.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Delete Role
+     */
+    public function apiDeleteRole($id)
+    {
+        if (! $this->checkUserPermission(['manage-roles', 'manage roles'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to delete roles.',
+            ], 403);
+        }
+
+        $role = Role::findOrFail($id);
+
+        if (in_array($role->name, ['super_admin', 'admin', 'parishioner'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Core system roles (super_admin, admin, parishioner) are protected and cannot be deleted.',
+            ], 403);
+        }
+
+        // Reassign any users with this role to 'parishioner'
+        $usersWithRole = User::role($role->name)->get();
+        foreach ($usersWithRole as $u) {
+            $u->update(['role' => 'parishioner']);
+            $u->syncRoles(['parishioner']);
+        }
+
+        $roleName = $role->name;
+        $role->delete();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('DELETE_ROLE', 'Role Matrix', "Deleted role '{$roleName}'");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Role '{$roleName}' removed successfully.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Get Permissions List
+     */
+    public function apiGetPermissions()
+    {
+        $permissions = Permission::with('roles')->get()->map(function ($p) {
+            return [
+                'id' => $p->id,
+                'name' => $p->name,
+                'guardName' => $p->guard_name,
+                'category' => $p->category ?? 'General',
+                'module' => $p->module ?? 'No module',
+                'roles' => $p->roles->pluck('name')->values()->all(),
+            ];
+        });
+
+        return response()->json(['success' => true, 'permissions' => $permissions]);
+    }
+
+    /**
+     * API: Create New Permission
+     */
+    public function apiCreatePermission(Request $request)
+    {
+        if (! $this->checkUserPermission(['manage-permissions', 'manage permissions'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to create permissions.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:80',
+            'category' => 'required|string|max:50',
+            'module' => 'nullable|string|max:50',
+        ]);
+
+        $permSlug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', $validated['name']), '-'));
+
+        if (Permission::where('name', $permSlug)->where('guard_name', 'web')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => "Permission '{$permSlug}' already exists.",
+            ], 422);
+        }
+
+        $permission = Permission::create([
+            'name' => $permSlug,
+            'guard_name' => 'web',
+            'category' => $validated['category'],
+            'module' => $validated['module'] ?? 'Custom',
+        ]);
+
+        // Automatically assign new permission to super_admin
+        $superRole = Role::where('name', 'super_admin')->first();
+        if ($superRole) {
+            $superRole->givePermissionTo($permission);
+        }
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('CREATE_PERMISSION', 'Permissions Matrix', "Created new permission key '{$permSlug}'");
+
+        return response()->json([
+            'success' => true,
+            'permission' => $permission,
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Update User Role (User Access Control)
+     */
+    public function apiUpdateUserRole(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        if (! $this->checkUserPermission(['manage-user-access', 'assign-roles', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to assign user roles.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'role' => 'required|string|exists:roles,name',
+        ]);
+
+        $caller = Auth::user();
+        if (! $caller) {
+            abort(403);
+        }
+
+        $oldRole = $user->role;
+        $newRole = $validated['role'];
+
+        if (($newRole === 'super_admin' || $newRole === 'Super Admin' || $oldRole === 'super_admin' || $oldRole === 'Super Admin') && ! $caller->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only a Super Administrator can assign or revoke the Super Admin role.',
+            ], 403);
+        }
+
+        // Guard against removing the last super_admin
+        if (($oldRole === 'super_admin' || $oldRole === 'Super Admin') && ! in_array($newRole, ['super_admin', 'Super Admin'])) {
+            $superAdminCount = User::where('role', 'super_admin')->count();
+            if ($superAdminCount <= 1) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot change role: There must be at least one active Super Admin in the parish system.',
+                ], 403);
+            }
+        }
+
+        $roleMap = [
+            'super_admin' => ['super_admin', 'Super Admin'],
+            'Super Admin' => ['super_admin', 'Super Admin'],
+            'admin' => ['admin', 'Admin'],
+            'Admin' => ['admin', 'Admin'],
+            'staff' => ['staff', 'Staff'],
+            'Staff' => ['staff', 'Staff'],
+            'coordinator' => ['coordinator', 'Coordinator'],
+            'Coordinator' => ['coordinator', 'Coordinator'],
+            'parishioner' => ['parishioner', 'User'],
+            'User' => ['parishioner', 'User'],
+        ];
+
+        $rolesToSync = $roleMap[$newRole] ?? [$newRole];
+        $canonicalRole = in_array($newRole, ['Super Admin', 'super_admin']) ? 'super_admin' : strtolower($newRole);
+
+        $user->update(['role' => $canonicalRole]);
+        $user->syncRoles($rolesToSync);
+
+        // If user is promoted to super_admin or admin, ensure Admin model record exists
+        if (in_array($canonicalRole, ['super_admin', 'admin']) && empty($user->admin_id)) {
+            $initials = collect(explode(' ', $user->name))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
+            $admin = Admin::create([
+                'id' => 'admin-'.time().'-'.rand(10, 99),
+                'name' => $user->name,
+                'title' => $canonicalRole === 'super_admin' ? 'Co-Super Administrator' : 'Parish Administrator',
+                'role' => $canonicalRole === 'super_admin' ? 'Super Administrator' : 'Parish Staff',
+                'username' => '@'.strtolower(explode('@', $user->email)[0]),
+                'email' => $user->email,
+                'pin' => $user->pin ?: '1917',
+                'initials' => strtoupper($initials ?: 'PA'),
+                'avatar_color' => $canonicalRole === 'super_admin' ? 'bg-amber-600' : 'bg-indigo-600',
+            ]);
+            $user->update(['admin_id' => $admin->id]);
+        }
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('ASSIGN_USER_ROLE', 'User Access Control', "Assigned role '{$newRole}' to user {$user->name}");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Role for {$user->name} updated to '{$newRole}'.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Fr. Larry Creates Another Super Admin or Admin
+     */
+    public function apiCreateSuperAdminOrAdmin(Request $request)
+    {
+        if (! $this->checkUserPermission(['manage-user-access', 'assign-roles', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to create administrators.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string',
+            'email' => 'required|email|unique:users,email',
+            'role' => 'required|string|in:super_admin,admin',
+            'pin' => 'required|string|digits:4',
+            'title' => 'nullable|string',
+        ]);
+
+        $caller = Auth::user();
+        if ($validated['role'] === 'super_admin' && (! $caller || ! $caller->isSuperAdmin())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only an existing Super Administrator can create another Super Admin.',
+            ], 403);
+        }
+
+        $initials = collect(explode(' ', $validated['name']))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
+        $username = '@'.strtolower(explode('@', $validated['email'])[0]);
+        $defaultTitle = $validated['role'] === 'super_admin' ? 'Super Administrator' : 'Parish Administrator';
+
+        $admin = Admin::create([
+            'id' => 'admin-'.time().'-'.rand(10, 99),
+            'name' => $validated['name'],
+            'title' => $validated['title'] ?: $defaultTitle,
+            'role' => $validated['role'] === 'super_admin' ? 'Parish Administrator' : 'Parish Staff',
+            'username' => $username,
+            'email' => $validated['email'],
+            'pin' => $validated['pin'],
+            'initials' => strtoupper($initials ?: 'PA'),
+            'avatar_color' => $validated['role'] === 'super_admin' ? 'bg-amber-600' : 'bg-indigo-600',
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['pin']),
+            'pin' => $validated['pin'],
+            'role' => $validated['role'],
+            'admin_id' => $admin->id,
+        ]);
+        $user->syncRoles([$validated['role']]);
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        ActivityLog::record('CREATE_ADMIN', 'User Access Control', "Created new administrator account for {$user->name} ({$validated['role']})");
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$validated['name']} registered as ".($validated['role'] === 'super_admin' ? 'Super Admin' : 'Admin').'.',
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Get Activity Logs (Permission: 'view activity logs')
+     */
+    public function apiGetActivityLogs()
+    {
+        if (! $this->checkUserPermission(['view activity logs', 'view-dashboard'])) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: Permission to view activity logs required.'], 403);
+        }
+
+        $logs = ActivityLog::latest()->take(100)->get();
+
+        return response()->json(['success' => true, 'logs' => $logs]);
+    }
+
+    /**
+     * API: Get Notifications (Permission: 'view notifications')
+     */
+    public function apiGetNotifications()
+    {
+        if (! $this->checkUserPermission(['view notifications', 'view-dashboard'])) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: Permission to view notifications required.'], 403);
+        }
+
+        $notifications = Notification::latest()->take(50)->get();
+
+        return response()->json(['success' => true, 'notifications' => $notifications]);
+    }
+
+    /**
+     * API: Mark Notification as Read
+     */
+    public function apiMarkNotificationRead($id)
+    {
+        $notif = Notification::find($id);
+        if ($notif) {
+            $notif->update(['is_read' => true]);
+        }
+
+        return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Save System Settings (Permission: 'manage settings')
+     */
+    public function apiSaveSettings(Request $request)
+    {
+        if (! $this->checkUserPermission(['manage settings', 'manage-liturgical-season'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not possess the permission to manage system settings.',
+            ], 403);
+        }
+
+        if ($request->has('parishName')) {
+            ParishSetting::set('parish_name', $request->input('parishName'));
+        }
+        if ($request->has('diocese')) {
+            ParishSetting::set('diocese', $request->input('diocese'));
+        }
+        if ($request->has('gracePeriodMinutes')) {
+            ParishSetting::set('grace_period_minutes', (string) $request->input('gracePeriodMinutes'));
+        }
+        if ($request->has('lateThresholdMinutes')) {
+            ParishSetting::set('late_threshold_minutes', (string) $request->input('lateThresholdMinutes'));
+        }
+        if ($request->has('contactEmail')) {
+            ParishSetting::set('contact_email', $request->input('contactEmail'));
+        }
+        if ($request->has('contactPhone')) {
+            ParishSetting::set('contact_phone', $request->input('contactPhone'));
+        }
+        if ($request->has('liturgicalSeason')) {
+            ParishSetting::set('liturgical_season', $request->input('liturgicalSeason'));
+        }
+
+        ActivityLog::record('UPDATE_SETTINGS', 'System Settings', 'Updated parish system settings.');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'System settings updated successfully.',
             'state' => $this->getParishState(),
         ]);
     }

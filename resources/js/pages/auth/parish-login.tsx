@@ -1,384 +1,452 @@
 import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
-    Calendar,
     Eye,
     EyeOff,
-    LogIn,
     Shield,
+    ShieldAlert,
     Users,
+    Lock,
     CheckCircle2,
+    Loader2,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { loadParishState, saveParishState, ParishState } from '@/lib/parish-store';
-import { apiSwitchAdmin } from '@/lib/parish-api';
-import { getLiturgicalTheme } from '@/lib/parish-theme';
+import { apiLogin } from '@/lib/parish-api';
 import { AdminUser } from '@/types/parish';
+import { LiturgicalAtmosphere } from '@/components/parish/liturgical-decorations';
 
 interface ParishLoginProps {
     initialData?: ParishState;
     admins?: AdminUser[];
+    securityNotice?: string;
 }
 
-export default function ParishLogin({ initialData }: ParishLoginProps) {
+export default function ParishLogin({ initialData, securityNotice }: ParishLoginProps) {
+    const pageProps = usePage().props as any;
+    const activeNotice = securityNotice || pageProps?.flash?.security_notice;
     const [state] = useState<ParishState>(() => loadParishState(initialData));
-    const [identifier, setIdentifier] = useState(state.admins[0]?.username || '@fr.larry');
+    const [identifier, setIdentifier] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [rememberSession, setRememberSession] = useState(true);
     const [errorMessage, setErrorMessage] = useState('');
     const [loading, setLoading] = useState(false);
+    const [loadingText, setLoadingText] = useState('Verifying Credentials...');
+    const [progress, setProgress] = useState(0);
+    const userInteracted = React.useRef(false);
 
-    const singleAdmin = state.admins[0] || {
-        id: 'admin-1',
-        name: "Fr. Hermes 'Larry' Sabud, SM",
-        title: 'Parish Priest & Administrator',
-        username: '@fr.larry',
-        email: 'fr.larry@fatimaparish.ph',
-        pin: '1917',
-        initials: 'FH',
-        role: 'Parish Priest',
+    React.useEffect(() => {
+        setIdentifier('');
+        setPassword('');
+        const timer = setTimeout(() => {
+            if (!userInteracted.current) {
+                setIdentifier('');
+                setPassword('');
+            }
+        }, 150);
+        return () => clearTimeout(timer);
+    }, []);
+
+    const executeAuthSequence = async (queryId: string, queryPin: string) => {
+        setLoading(true);
+        setErrorMessage('');
+        setProgress(25);
+        setLoadingText('Connecting to Diocesan Sanctuary Database...');
+
+        await new Promise((r) => setTimeout(r, 200));
+        setProgress(60);
+        setLoadingText('Verifying credentials & access permissions...');
+
+        try {
+            const res = await apiLogin(queryId, queryPin);
+            setProgress(100);
+            const roleLabel = res.user.role === 'super_admin' ? 'Super Admin' : res.user.role === 'admin' ? 'Administrator' : 'Parishioner';
+            setLoadingText(`Authenticated as ${roleLabel} • Welcome, ${res.user.name}`);
+
+            if (res.state) {
+                saveParishState(res.state);
+            }
+
+            await new Promise((r) => setTimeout(r, 450));
+            window.location.href = '/dashboard';
+        } catch (err: unknown) {
+            setLoading(false);
+            setErrorMessage((err as Error).message || 'Authentication failed. Please check your credentials.');
+        }
     };
-
-    const theme = getLiturgicalTheme(state.liturgicalSeason);
 
     const handleLogin = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         setErrorMessage('');
 
-        const query = identifier.trim().toLowerCase();
+        const query = identifier.trim();
         const pinOrPwd = password.trim();
 
         if (!query) {
-            setErrorMessage('Please enter your administrator username or email.');
+            setErrorMessage('Please enter your parishioner email or administrator username.');
             return;
         }
 
-        const isMatch =
-            singleAdmin.username.toLowerCase() === query ||
-            singleAdmin.username.replace('@', '').toLowerCase() === query ||
-            singleAdmin.email.toLowerCase() === query ||
-            singleAdmin.name.toLowerCase().includes(query) ||
-            query === 'admin';
-
-        if (!isMatch) {
-            setErrorMessage('Administrative profile not found. Please use the registered Parish Administrator credentials.');
+        if (!pinOrPwd) {
+            setErrorMessage('Please enter your 4-digit PIN.');
             return;
         }
 
-        if (pinOrPwd && pinOrPwd !== 'password123' && pinOrPwd !== singleAdmin.pin) {
-            setErrorMessage(`Incorrect PIN or password. Expected PIN: ${singleAdmin.pin}.`);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            await apiSwitchAdmin(singleAdmin.id);
-        } catch {
-            // fallback
-        } finally {
-            const updated = { ...state, currentAdminId: singleAdmin.id };
-            saveParishState(updated);
-            router.visit('/dashboard');
-        }
-    };
-
-    const handleInstantLogin = async () => {
-        setIdentifier(singleAdmin.username);
-        setPassword(singleAdmin.pin);
-        try {
-            await apiSwitchAdmin(singleAdmin.id);
-        } catch {
-            // fallback
-        }
-        const updated = { ...state, currentAdminId: singleAdmin.id };
-        saveParishState(updated);
-        router.visit('/dashboard');
+        await executeAuthSequence(query, pinOrPwd);
     };
 
     return (
         <>
-            <Head title="Sign In • Our Lady of Fatima Parish Administration" />
+            <Head title="Login • Our Lady of Fatima Parish Attendance System" />
 
-            {/* Main Full-Screen Marian Gradient */}
-            <div
-                className="min-h-screen p-4 sm:p-6 lg:p-8 flex items-center justify-center font-sans antialiased text-slate-800"
-                style={{
-                    background: 'radial-gradient(circle at 50% 18%, rgba(34, 166, 223, 0.22) 0%, transparent 60%), linear-gradient(150deg, #090c24 0%, #190352 40%, #2b027f 75%, #03588a 100%)',
-                }}
-            >
-                {/* Main Card Container */}
-                <div className="w-full max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl flex flex-col md:flex-row border border-white/20">
-                    {/* LEFT PANEL: Branding & Visuals */}
+            {/* FULL VIEWPORT SPLIT LAYOUT */}
+            <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#0b172a] overflow-x-hidden relative font-sans select-none">
+                {/* Liturgical Seasonal Atmosphere */}
+                <LiturgicalAtmosphere season={state.liturgicalSeason} />
+
+                {/* ========================================================================= */}
+                {/* LEFT HERO PANEL: Diocesan Identity, Center-Right Large Crest & Stats      */}
+                {/* ========================================================================= */}
+                <div className="w-full lg:w-[56%] xl:w-[58%] relative overflow-hidden bg-gradient-to-br from-[#06142e] via-[#09224f] to-[#0f3473] text-white flex flex-col justify-between p-4 sm:p-6 md:p-8 lg:p-10 xl:p-12 pb-12 sm:pb-14 lg:pb-10 z-10">
+                    {/* Atmospheric Ambient Glow & Lighting Effects */}
                     <div
-                        className="w-full md:w-[45%] p-8 lg:p-10 flex flex-col justify-between text-white relative overflow-hidden"
+                        className="pointer-events-none absolute -top-24 -left-24 w-72 sm:w-96 h-72 sm:h-96 rounded-full opacity-30 blur-3xl"
                         style={{
-                            background: 'linear-gradient(165deg, #101c38 0%, #1e095a 45%, #034873 100%)',
+                            background: 'radial-gradient(circle, #38bdf8 0%, #1d4ed8 70%, transparent 100%)',
                         }}
-                    >
-                        {/* Background Watermark Crest */}
-                        <div className="pointer-events-none absolute -bottom-16 -right-16 opacity-10 select-none">
-                            <ParishCrest size={280} />
-                        </div>
+                    />
+                    <div
+                        className="pointer-events-none absolute bottom-0 right-0 w-80 sm:w-[32rem] h-80 sm:h-[32rem] rounded-full opacity-25 blur-3xl"
+                        style={{
+                            background: 'radial-gradient(circle, #fbbf24 0%, #2563eb 60%, transparent 100%)',
+                        }}
+                    />
 
-                        {/* Top Branding */}
-                        <div className="relative z-10 space-y-4">
-                            <div className="flex items-center gap-3">
-                                <ParishCrest size={48} showGlow />
-                                <div>
-                                    <span className="block text-[10px] uppercase tracking-widest text-sky-300 font-semibold">
-                                        Diocese of Digos
-                                    </span>
-                                    <h1 className="text-base font-bold tracking-tight text-white font-serif">
-                                        OUR LADY OF FATIMA PARISH
-                                    </h1>
-                                    <p className="text-[10px] text-amber-200/90 italic font-serif">
-                                        &ldquo;Cura Dei Genetrix&rdquo; &bull; Pastoral Administration
-                                    </p>
-                                </div>
+                    {/* Subtle Marian Watermark Crest */}
+                    <div className="pointer-events-none absolute -bottom-16 -right-16 opacity-5 select-none hidden lg:block">
+                        <ParishCrest size={400} />
+                    </div>
+
+                    {/* Top Row: Official Diocesan Header */}
+                    <div className="relative z-10 flex items-center justify-between pb-4 sm:pb-5 border-b border-white/10">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                            <div className="size-10 sm:size-11 rounded-xl bg-white/95 backdrop-blur-md border border-amber-400/40 p-1 flex items-center justify-center shadow-md shrink-0 overflow-hidden ring-1 ring-white/20">
+                                <img
+                                    src="/images/diocese-digos-crest.png"
+                                    alt="Diocese of Digos Coat of Arms"
+                                    className="w-full h-full object-contain"
+                                />
                             </div>
-
-                            {/* Liturgical Season Pill */}
-                            <div
-                                className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-1.5 text-xs font-semibold text-white shadow-xs backdrop-blur-xs"
-                                style={{ backgroundColor: theme.primaryHex }}
-                            >
-                                <span className="text-sm">{theme.vestmentIcon}</span>
-                                <span className="font-bold">{theme.name}</span>
-                                <span className="rounded bg-black/25 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
-                                    {theme.colorName}
+                            <div className="min-w-0">
+                                <span className="block text-[9px] sm:text-[11px] tracking-widest uppercase font-semibold text-sky-200 truncate">
+                                    Diocese of Digos &bull; Region XI
+                                </span>
+                                <span className="block text-xs sm:text-sm font-bold tracking-tight text-white uppercase font-serif truncate">
+                                    Our Lady of Fatima Parish
                                 </span>
                             </div>
-
-                            {/* Features Showcase */}
-                            <div className="space-y-3 pt-2">
-                                <div className="rounded-xl border border-white/10 bg-white/5 p-3.5 transition-all hover:bg-white/10">
-                                    <div className="flex items-start gap-3">
-                                        <div className="rounded-lg bg-sky-500/20 p-2 text-sky-300">
-                                            <Calendar className="size-4.5" />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-xs font-semibold text-white">
-                                                5 Pastoral Zones &amp; 24 GKKs
-                                            </h2>
-                                            <p className="text-[11px] text-slate-300 leading-normal mt-0.5">
-                                                Parish ministerial coverage exclusively organized across Zones 1 to 5 with 24 dedicated GKK Christian communities.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="rounded-xl border border-white/10 bg-white/5 p-3.5 transition-all hover:bg-white/10">
-                                    <div className="flex items-start gap-3">
-                                        <div className="rounded-lg bg-emerald-500/20 p-2 text-emerald-300">
-                                            <Users className="size-4.5" />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-xs font-semibold text-white">
-                                                Sanctuary Attendance &amp; PIN Check-In
-                                            </h2>
-                                            <p className="text-[11px] text-slate-300 leading-normal mt-0.5">
-                                                Reliable 4-digit PIN authentication, live sacristy attendance, and accurate ministerial punctuality records.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Bottom Info & Public Kiosk Link */}
-                        <div className="relative z-10 pt-8 mt-6 border-t border-white/10 flex items-center justify-between text-xs">
-                            <div>
-                                <span className="block text-[10px] text-slate-400 uppercase tracking-wider">
-                                    Sole Administrator
-                                </span>
-                                <span className="font-semibold text-white">
-                                    {singleAdmin.name}
-                                </span>
-                            </div>
-
-                            <a
-                                href="/kiosk"
-                                className="inline-flex items-center gap-1 font-semibold text-sky-300 hover:text-sky-200 transition-colors group"
-                            >
-                                <span>Go to Public Kiosk</span>
-                                <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-                            </a>
                         </div>
                     </div>
 
-                    {/* RIGHT PANEL: Sign In Form */}
-                    <div className="w-full md:w-[55%] p-8 lg:p-10 flex flex-col justify-between bg-white">
-                        <div>
-                            {/* Top Navigation Buttons */}
-                            <div className="flex items-center justify-between pb-6 border-b border-slate-100">
-                                <div className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold bg-[#340299] text-white shadow-sm">
-                                    <LogIn className="size-3.5" />
-                                    <span>Parish Admin Portal</span>
-                                </div>
+                    {/* Middle Section: Centered Majestic Parish Seal & Liturgical Details */}
+                    <div className="relative z-10 my-auto py-6 sm:py-8 lg:py-10 w-full flex flex-col items-center text-center max-w-2xl mx-auto space-y-5 sm:space-y-6">
+                        {/* Centered Large Majestic Parish Seal */}
+                        <div className="relative group flex items-center justify-center">
+                            {/* Outermost ambient radiant halo */}
+                            <div className="absolute -inset-6 sm:-inset-8 lg:-inset-12 rounded-full bg-gradient-to-tr from-amber-400/30 via-sky-400/40 to-indigo-600/40 blur-2xl sm:blur-3xl opacity-75 group-hover:opacity-100 transition-all duration-700 animate-pulse" />
 
-                                <a
-                                    href="/kiosk"
-                                    className="text-xs font-semibold text-sky-700 hover:text-sky-900 transition-colors"
-                                >
-                                    Sanctuary Entrance &rarr;
-                                </a>
+                            {/* Rotating celestial dashed halo ring */}
+                            <div className="absolute -inset-4 sm:-inset-6 rounded-full border border-dashed border-amber-400/40 animate-[spin_40s_linear_infinite]" />
+
+                            {/* Secondary golden glow ring */}
+                            <div className="absolute -inset-2 sm:-inset-3 rounded-full border border-amber-300/30 animate-pulse" />
+
+                            {/* Main Medallion Container with Big Seal (Responsive sizing for mobile, tablet, desktop) */}
+                            <div className="relative p-3 sm:p-4 lg:p-5 rounded-full bg-gradient-to-b from-[#0a234d] to-[#06142e] border-2 border-amber-400/60 shadow-2xl backdrop-blur-xl ring-4 sm:ring-8 ring-white/10 group-hover:scale-105 transition-transform duration-500 animate-parish-float">
+                                <div className="hidden lg:block">
+                                    <ParishCrest size={190} showGlow className="drop-shadow-2xl" />
+                                </div>
+                                <div className="hidden sm:block lg:hidden">
+                                    <ParishCrest size={150} showGlow className="drop-shadow-xl" />
+                                </div>
+                                <div className="block sm:hidden">
+                                    <ParishCrest size={120} showGlow className="drop-shadow-lg" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Centered Parish Title */}
+                        <div className="max-w-xl mx-auto">
+                            <h1 className="font-serif text-lg sm:text-xl lg:text-2xl font-bold tracking-widest text-sky-200 uppercase">
+                                Our Lady of Fatima Parish
+                            </h1>
+                        </div>
+                    </div>
+
+
+                    {/* Desktop S-Curve Wave Separator (Seamless fluid transition to right side) */}
+                    <div className="hidden lg:block absolute top-0 -right-[1px] bottom-0 w-16 xl:w-24 pointer-events-none z-20">
+                        <svg
+                            className="h-full w-full fill-white"
+                            viewBox="0 0 100 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                        >
+                            <path d="M0,0 C60,180 90,320 60,500 C30,680 70,820 100,1000 L100,0 Z" />
+                        </svg>
+                    </div>
+
+                    {/* Mobile Horizontal Wave Divider (Stacks cleanly on phones/tablets) */}
+                    <div className="block lg:hidden absolute bottom-0 left-0 right-0 h-8 pointer-events-none z-20 overflow-hidden leading-none">
+                        <svg
+                            className="w-full h-full fill-white"
+                            viewBox="0 0 1200 120"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                        >
+                            <path d="M0,0 C150,90 350,-40 500,60 C650,140 900,10 1200,80 L1200,120 L0,120 Z" />
+                        </svg>
+                    </div>
+                </div>
+
+                {/* ========================================================================= */}
+                {/* RIGHT PANEL: Modern High-Contrast Sign In Form & Instant Profile Entry    */}
+                {/* ========================================================================= */}
+                <div className="w-full lg:w-[44%] xl:w-[42%] bg-white flex flex-col justify-between p-6 sm:p-10 md:p-12 lg:p-14 xl:p-16 relative z-20">
+                    <div className="max-w-md w-full mx-auto my-auto space-y-7 sm:space-y-8">
+
+                        {/* Login Header (Clean, logo erased, refined typography) */}
+                        <div className="space-y-2">
+                            <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200/70 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-800 shadow-2xs">
+                                <span className="size-1.5 rounded-full bg-sky-500" />
+                                <span>Parish Administration</span>
+                            </div>
+                            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-serif pt-1">
+                                Login
+                            </h2>
+                            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                                Enter your credentials to access the Parish Attendance &amp; Ministry System.
+                            </p>
+                        </div>
+
+                        {/* Security Notification Banner (Access Denied / Session Expired) */}
+                        {activeNotice && !errorMessage && (
+                            <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-900 flex items-start gap-3 shadow-xs animate-in fade-in">
+                                <ShieldAlert className="size-5 text-amber-600 shrink-0 mt-0.5" />
+                                <div className="space-y-0.5">
+                                    <span className="font-bold text-amber-950 block text-[11px] tracking-wider uppercase">Security Notice</span>
+                                    <p className="text-amber-800 leading-relaxed font-medium">{activeNotice}</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Error Notification Alert */}
+                        {errorMessage && (
+                            <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 flex items-start gap-2.5 animate-in fade-in shadow-2xs">
+                                <span className="font-bold text-rose-800 shrink-0">Notice:</span>
+                                <span>{errorMessage}</span>
+                            </div>
+                        )}
+
+                        {/* Credentials Form */}
+                        <form onSubmit={handleLogin} className="space-y-5" autoComplete="off">
+                            {/* Username or Parish Email */}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                    Username or Parish Email
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                        <Users className="size-4.5" />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        name="parish_identity_query"
+                                        id="parish_identity_query"
+                                        value={identifier}
+                                        onChange={(e) => {
+                                            userInteracted.current = true;
+                                            setIdentifier(e.target.value);
+                                        }}
+                                        placeholder="Enter your username or parish email"
+                                        autoComplete="off"
+                                        data-1p-ignore="true"
+                                        data-lpignore="true"
+                                        data-form-type="other"
+                                        disabled={loading}
+                                        style={{
+                                            color: '#000000',
+                                            WebkitTextFillColor: '#000000',
+                                            backgroundColor: '#ffffff',
+                                            opacity: 1,
+                                        }}
+                                        className="w-full h-12 rounded-xl border border-slate-300 bg-white pl-11 pr-4 text-sm sm:text-base text-black placeholder:text-slate-400 focus:border-[#15284b] focus:outline-hidden focus:ring-4 focus:ring-[#15284b]/10 transition-all font-medium shadow-xs disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                    />
+                                </div>
                             </div>
 
-                            {/* Header Titles */}
-                            <div className="pt-6 pb-5">
-                                <h2 className="text-xl font-bold text-slate-900 tracking-tight font-serif uppercase">
-                                    Sign In to Parish Administration
-                                </h2>
-                                <p className="text-xs text-slate-500 mt-1">
-                                    Enter your administrator credentials or use the instant official profile access below.
-                                </p>
-                            </div>
-
-                            {/* Error Alert */}
-                            {errorMessage && (
-                                <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
-                                    {errorMessage}
-                                </div>
-                            )}
-
-                            {/* Login Form */}
-                            <form onSubmit={handleLogin} className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
-                                        Username or Parish Email
+                            {/* Password or 4-Digit PIN */}
+                            <div>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                        4-Digit PIN / Password
                                     </label>
-                                    <div className="relative">
-                                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                                            <Users className="size-4" />
-                                        </div>
-                                        <input
-                                            type="text"
-                                            value={identifier}
-                                            onChange={(e) => setIdentifier(e.target.value)}
-                                            placeholder="e.g. @fr.larry"
-                                            style={{
-                                                color: '#000000',
-                                                WebkitTextFillColor: '#000000',
-                                                backgroundColor: '#ffffff',
-                                                opacity: 1,
-                                            }}
-                                            className="w-full rounded-xl border border-slate-300 !bg-white pl-10 pr-4 py-2.5 text-sm !text-black placeholder:!text-slate-500 focus:border-[#340299] focus:outline-hidden focus:ring-2 focus:ring-[#340299]/20 transition-all font-medium"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <div className="flex items-center justify-between mb-1.5">
-                                        <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                                            4-Digit PIN or Password
-                                        </label>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setIdentifier(singleAdmin.username);
-                                                setPassword(singleAdmin.pin);
-                                                setErrorMessage('');
-                                            }}
-                                            className="text-xs font-bold text-[#340299] hover:underline"
-                                        >
-                                            Autofill Admin PIN ({singleAdmin.pin})
-                                        </button>
-                                    </div>
-                                    <div className="relative">
-                                        <input
-                                            type={showPassword ? 'text' : 'password'}
-                                            value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
-                                            placeholder="Enter 4-digit PIN (e.g. 1917)"
-                                            style={{
-                                                color: '#000000',
-                                                WebkitTextFillColor: '#000000',
-                                                backgroundColor: '#ffffff',
-                                                opacity: 1,
-                                            }}
-                                            className="w-full rounded-xl border border-slate-300 !bg-white px-4 py-2.5 text-sm !text-black placeholder:!text-slate-500 focus:border-[#340299] focus:outline-hidden focus:ring-2 focus:ring-[#340299]/20 transition-all font-medium"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-800"
-                                        >
-                                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center justify-between pt-1">
-                                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={rememberSession}
-                                            onChange={(e) => setRememberSession(e.target.checked)}
-                                            className="size-4 rounded border-slate-300 text-[#340299] focus:ring-[#340299]/20"
-                                        />
-                                        <span className="text-xs text-slate-600">Keep session active</span>
-                                    </label>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={loading}
-                                    className="w-full rounded-xl bg-[#340299] hover:bg-[#280178] p-3 text-xs font-bold text-white shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                                >
-                                    <Shield className="size-4 text-amber-300" />
-                                    <span>{loading ? 'Authenticating...' : 'Sign In as Administrator'}</span>
-                                </button>
-                            </form>
-
-                            {/* Single Administrator Profile Card (Instant One-Click Entry) */}
-                            <div className="mt-6 pt-5 border-t border-slate-100">
-                                <div className="flex items-center justify-between mb-2.5">
-                                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                                        Sole Parish Administrator Profile
+                                    <span className="text-[11px] text-slate-400 font-medium">
+                                        4-digit numerical code
                                     </span>
-                                    <span className="text-[11px] text-slate-400">Click to enter directly</span>
                                 </div>
-
-                                <button
-                                    type="button"
-                                    onClick={handleInstantLogin}
-                                    className="w-full flex items-center justify-between rounded-xl border border-slate-200 p-3 text-left hover:border-[#340299] hover:bg-indigo-50/50 transition-all group shadow-2xs"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="size-9 rounded-full bg-[#340299] text-white flex items-center justify-center text-xs font-bold shrink-0 font-serif shadow-xs">
-                                            {singleAdmin.initials}
-                                        </div>
-                                        <div>
-                                            <div className="text-xs font-bold text-slate-900 group-hover:text-[#340299]">
-                                                {singleAdmin.name}
-                                            </div>
-                                            <div className="text-[10px] text-slate-500">
-                                                {singleAdmin.title} &bull; <strong className="text-slate-700">{singleAdmin.username}</strong>
-                                            </div>
-                                        </div>
+                                <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                        <Lock className="size-4.5" />
                                     </div>
-
-                                    <div className="text-right">
-                                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                                            PIN: {singleAdmin.pin}
-                                        </span>
-                                    </div>
-                                </button>
+                                    <input
+                                        type={showPassword ? 'text' : 'password'}
+                                        name="parish_security_pin"
+                                        id="parish_security_pin"
+                                        value={password}
+                                        onChange={(e) => {
+                                            userInteracted.current = true;
+                                            setPassword(e.target.value);
+                                        }}
+                                        placeholder="Enter your 4-digit PIN or password"
+                                        autoComplete="new-password"
+                                        data-1p-ignore="true"
+                                        data-lpignore="true"
+                                        data-form-type="other"
+                                        disabled={loading}
+                                        style={{
+                                            color: '#000000',
+                                            WebkitTextFillColor: '#000000',
+                                            backgroundColor: '#ffffff',
+                                            opacity: 1,
+                                        }}
+                                        className="w-full h-12 rounded-xl border border-slate-300 bg-white pl-11 pr-12 text-sm sm:text-base font-mono text-black placeholder:text-slate-400 focus:border-[#15284b] focus:outline-hidden focus:ring-4 focus:ring-[#15284b]/10 transition-all font-medium shadow-xs disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={loading}
+                                        onClick={() => setShowPassword(!showPassword)}
+                                        className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showPassword ? <EyeOff className="size-4.5" /> : <Eye className="size-4.5" />}
+                                    </button>
+                                </div>
                             </div>
-                        </div>
 
-                        {/* Footer Status */}
-                        <div className="pt-6 mt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                            <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
-                                <span className="size-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                                MySQL: churchattendace &bull; 24 GKKs Ready
-                            </span>
-                            <span className="font-serif italic text-slate-500">Our Lady of Fatima Parish Davao</span>
-                        </div>
+                            {/* Session Persistence */}
+                            <div className="pt-0.5">
+                                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={rememberSession}
+                                        disabled={loading}
+                                        onChange={(e) => setRememberSession(e.target.checked)}
+                                        className="size-4 rounded-md border-slate-300 text-[#15284b] focus:ring-[#15284b]/30 cursor-pointer"
+                                    />
+                                    <span className="text-xs sm:text-sm text-slate-600 font-medium hover:text-slate-900 transition-colors">
+                                        Keep session active
+                                    </span>
+                                </label>
+                            </div>
+
+                            {/* Main Submit Button with Integrated Loading State */}
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full h-12 sm:h-13 rounded-xl bg-gradient-to-r from-[#0b2654] via-[#153a7a] to-[#0b2654] hover:from-[#081e42] hover:to-[#113166] text-sm sm:text-base font-bold text-white shadow-md hover:shadow-lg shadow-[#15284b]/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+                            >
+                                {loading ? (
+                                    <>
+                                        <Loader2 className="size-4.5 animate-spin text-amber-300" />
+                                        <span>Logging in...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Shield className="size-4.5 text-amber-300" />
+                                        <span>Login</span>
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    </div>
+
+                    {/* Right Panel Footer Status */}
+                    <div className="pt-6 border-t border-slate-100 flex items-center justify-center text-xs text-slate-400 font-medium">
+                        <span className="text-xs text-slate-400">
+                            Diocese of Digos &bull; Davao del Sur
+                        </span>
                     </div>
                 </div>
             </div>
+
+            {/* ========================================================================= */}
+            {/* UNIQUE PARISH AUTHENTICATION LOADING PROCESS OVERLAY                     */}
+            {/* ========================================================================= */}
+            {loading && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#06142e]/75 backdrop-blur-md transition-all duration-300 animate-in fade-in">
+                    <div className="relative w-full max-w-sm mx-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#0c224a] to-[#071530] border border-amber-400/40 p-7 text-center text-white shadow-2xl ring-1 ring-white/10 animate-in zoom-in-95 duration-200">
+                        {/* Ambient Celestial Glow */}
+                        <div className="pointer-events-none absolute -top-16 -left-16 size-48 rounded-full bg-sky-500/20 blur-2xl" />
+                        <div className="pointer-events-none absolute -bottom-16 -right-16 size-48 rounded-full bg-amber-400/20 blur-2xl" />
+
+                        {/* Sacred Crest with Radiant Spinning Halo */}
+                        <div className="relative mx-auto mb-5 inline-flex items-center justify-center">
+                            {/* Rotating celestial dashed halo */}
+                            <div className="absolute -inset-3 rounded-full border-2 border-dashed border-amber-400/40 animate-[spin_8s_linear_infinite]" />
+                            {/* Outer glowing halo */}
+                            <div className="absolute -inset-2 rounded-full bg-gradient-to-r from-amber-400/30 via-sky-400/30 to-amber-400/30 blur-md animate-pulse" />
+                            {/* Crest container */}
+                            <div className="relative size-20 rounded-full bg-[#081a38] border-2 border-amber-400/60 p-1.5 shadow-xl ring-4 ring-white/10">
+                                <ParishCrest size={68} />
+                            </div>
+                            {/* Status beacon dot */}
+                            <div className="absolute bottom-0 right-0 size-6 rounded-full bg-emerald-500 border-2 border-[#0c224a] flex items-center justify-center text-white shadow-sm">
+                                {progress >= 100 ? (
+                                    <CheckCircle2 className="size-3.5 text-white" />
+                                ) : (
+                                    <span className="size-2 rounded-full bg-white animate-ping" />
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Title & Diocese Header */}
+                        <div className="mb-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-amber-300 font-serif">
+                            Diocese of Digos &bull; Region XI
+                        </div>
+                        <h3 className="text-lg font-bold text-white tracking-tight font-serif mb-1">
+                            Sanctuary Verification
+                        </h3>
+
+                        {/* Dynamic Step Text */}
+                        <p className="text-xs text-sky-200 min-h-[2.5rem] flex items-center justify-center font-medium px-2 transition-all">
+                            {loadingText}
+                        </p>
+
+                        {/* Liturgical Golden Shimmer Progress Bar */}
+                        <div className="mt-4 space-y-2">
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-black/50 border border-white/10 p-0.5">
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-amber-400 transition-all duration-300 ease-out relative overflow-hidden shadow-xs"
+                                    style={{ width: `${progress}%` }}
+                                >
+                                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent animate-parish-shimmer -skew-x-12" />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                                <span className="flex items-center gap-1 text-slate-300">
+                                    <Lock className="size-2.5 text-amber-300" />
+                                    Encrypted Sacristy Channel
+                                </span>
+                                <span className="font-semibold text-amber-300">{progress}%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 }
+

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Head } from '@inertiajs/react';
 import {
     CheckCircle2,
@@ -12,10 +12,11 @@ import {
     Volume2,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
-import { loadParishState, saveParishState, playSanctuaryChime, ParishState } from '@/lib/parish-store';
+import { loadParishState, saveParishState, playSanctuaryChime, ParishState, isMassConcluded } from '@/lib/parish-store';
 import { apiCheckIn } from '@/lib/parish-api';
 import { getLiturgicalTheme } from '@/lib/parish-theme';
 import { AttendanceRecord, Parishioner } from '@/types/parish';
+import { LiturgicalAtmosphere, LiturgicalHeaderDecorations } from '@/components/parish/liturgical-decorations';
 
 interface PublicKioskProps {
     initialData?: ParishState;
@@ -25,18 +26,58 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
     const [state, setState] = useState(() => loadParishState(initialData));
     const [pinInput, setPinInput] = useState('');
     const [memberSearch, setMemberSearch] = useState('');
-    const [selectedMassId, setSelectedMassId] = useState(state.activeMassId || state.masses[0]?.id);
+
+    useEffect(() => {
+        if (initialData) {
+            setState(initialData);
+        }
+    }, [initialData]);
+
+    useEffect(() => {
+        const syncKiosk = () => {
+            fetch('/api/parish/state')
+                .then((res) => res.json())
+                .then((fresh) => {
+                    if (fresh && fresh.masses) {
+                        setState(fresh);
+                        saveParishState(fresh);
+                    }
+                })
+                .catch((err) => console.error('Failed to sync kiosk state:', err));
+        };
+
+        syncKiosk();
+        const interval = setInterval(syncKiosk, 30000);
+        return () => clearInterval(interval);
+    }, []);
+
+    // Periodic real-time clock tick every 15 seconds
+    const [, setTimeTick] = useState(Date.now());
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setTimeTick(Date.now());
+        }, 15000);
+        return () => clearInterval(interval);
+    }, []);
+
+    const upcomingMasses = state.masses
+        .filter((m) => !m.isCompleted && !isMassConcluded(m))
+        .sort((a, b) => new Date(`${a.date} ${a.time}`).getTime() - new Date(`${b.date} ${b.time}`).getTime());
+
+    const [selectedMassId, setSelectedMassId] = useState(state.activeMassId || upcomingMasses[0]?.id || '');
     const [lastRecord, setLastRecord] = useState<AttendanceRecord | null>(null);
     const [showCelebration, setShowCelebration] = useState(false);
 
-    const activeMass = state.masses.find((m) => m.id === selectedMassId) || state.masses[0] || {
-        id: 'mass-1',
-        name: 'Sunday Liturgical Celebration',
-        time: '06:00 AM',
-        date: '2026-09-20',
-        presider: "Fr. Hermes 'Larry' Sabud, SM",
-        language: 'Cebuano',
-    };
+    const activeMass = upcomingMasses.find((m) => m.id === selectedMassId) || upcomingMasses[0] || null;
+
+    // Automatically synchronize selectedMassId when current celebration concludes
+    useEffect(() => {
+        if (activeMass && activeMass.id !== selectedMassId) {
+            setSelectedMassId(activeMass.id);
+        } else if (!activeMass && selectedMassId) {
+            setSelectedMassId('');
+        }
+    }, [activeMass?.id, selectedMassId]);
     const theme = getLiturgicalTheme(state.liturgicalSeason);
 
     const handleCheckInMember = async (member: Parishioner, method: AttendanceRecord['method'] = 'Kiosk PIN') => {
@@ -52,6 +93,11 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
             status = 'Grace Period';
         } else if (minutes >= 55) {
             status = 'Late';
+        }
+
+        if (!activeMass) {
+            alert('Cannot record check-in: No active mass celebration scheduled. Terminal is in standby mode.');
+            return;
         }
 
         const newRec: Omit<AttendanceRecord, 'id'> = {
@@ -137,73 +183,92 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
                     background: 'radial-gradient(circle at 50% 18%, rgba(34, 166, 223, 0.22) 0%, transparent 65%), linear-gradient(150deg, #090c24 0%, #180350 40%, #290278 75%, #03588a 100%)',
                 }}
             >
+                {/* Liturgical Seasonal Atmosphere (Snow/Stars for Christmas, Palms for Holy Week, Lilies for Easter) */}
+                <LiturgicalAtmosphere season={state.liturgicalSeason} />
+
                 {/* Top Header */}
-                <header className="flex items-center justify-between max-w-5xl mx-auto w-full pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-3">
-                        <ParishCrest size={52} showGlow />
-                        <div>
-                            <span className="block text-[10px] uppercase tracking-widest text-amber-300 font-semibold">
+                <header className="flex items-center justify-between max-w-5xl mx-auto w-full pb-4 border-b border-white/10 gap-2">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <ParishCrest className="size-10 sm:size-12 shrink-0 drop-shadow-sm" showGlow />
+                        <div className="min-w-0">
+                            <span className="block text-[9px] sm:text-[10px] uppercase tracking-widest text-amber-300 font-semibold truncate">
                                 Diocese of Digos
                             </span>
-                            <h1 className="text-base sm:text-lg font-bold tracking-tight text-white font-serif">
+                            <h1 className="text-sm sm:text-lg font-bold tracking-tight text-white font-serif truncate">
                                 OUR LADY OF FATIMA PARISH
                             </h1>
-                            <p className="text-[10px] text-amber-200/80 italic font-serif">
+                            <p className="text-[10px] text-amber-200/80 italic font-serif hidden sm:block">
                                 &ldquo;Cura Dei Genetrix&rdquo; &bull; Public Sanctuary Kiosk
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        {/* Liturgical Season Badge */}
-                        <div
-                            className="flex items-center gap-1.5 rounded-xl border border-white/20 px-3 py-1.5 text-xs font-semibold text-white shadow-xs"
-                            style={{ backgroundColor: theme.primaryHex }}
-                        >
-                            <span className="text-sm">{theme.vestmentIcon}</span>
-                            <span className="font-bold">{theme.name}</span>
-                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
-                                {theme.colorName}
-                            </span>
-                        </div>
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        {/* Liturgical Season Badge & Festive Decorations */}
+                        <LiturgicalHeaderDecorations season={state.liturgicalSeason} />
 
                         <a
                             href="/dashboard"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
                         >
                             <Lock className="size-3.5 text-amber-300" />
-                            <span>Admin Portal</span>
+                            <span className="hidden sm:inline">Admin Portal</span>
                         </a>
                     </div>
                 </header>
 
                 {/* Main Content Area: Kiosk Body */}
                 <main className="max-w-4xl mx-auto w-full my-auto py-6">
-                    {/* Mass Celebration Picker Card */}
                     <div className="mb-6 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                            <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
-                                Current Active Celebration:
-                            </span>
-                            <h2 className="text-lg font-bold font-serif text-white">
-                                {activeMass.name} ({activeMass.time})
-                            </h2>
-                            <p className="text-xs text-slate-300">
-                                {activeMass.date} &bull; {activeMass.language} &bull; Presided by {activeMass.presider}
-                            </p>
+                            {activeMass ? (
+                                <>
+                                    <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
+                                        Current Active Celebration:
+                                    </span>
+                                    <h2 className="text-lg font-bold font-serif text-white">
+                                        {activeMass.name} ({activeMass.time})
+                                    </h2>
+                                    <p className="text-xs text-slate-300">
+                                        {activeMass.date} &bull; {activeMass.language} &bull; Presided by {activeMass.presider}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                                        Terminal Standby:
+                                    </span>
+                                    <h2 className="text-lg font-bold font-serif text-slate-300">
+                                        No Liturgical Celebration Scheduled
+                                    </h2>
+                                    <p className="text-xs text-slate-400">
+                                        All scheduled masses have concluded. Terminal is awaiting next schedule.
+                                    </p>
+                                </>
+                            )}
                         </div>
 
-                        <select
-                            value={selectedMassId}
-                            onChange={(e) => setSelectedMassId(e.target.value)}
-                            className="rounded-xl border border-white/20 bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white focus:outline-hidden"
-                        >
-                            {state.masses.map((m) => (
-                                <option key={m.id} value={m.id} className="bg-[#15284b] text-white">
-                                    {m.name} ({m.time})
-                                </option>
-                            ))}
-                        </select>
+                        {upcomingMasses.length > 0 ? (
+                            <select
+                                value={activeMass?.id || ''}
+                                onChange={(e) => setSelectedMassId(e.target.value)}
+                                className="rounded-xl border border-white/20 bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white focus:outline-hidden"
+                            >
+                                {upcomingMasses.map((m) => (
+                                    <option key={m.id} value={m.id} className="bg-[#15284b] text-white">
+                                        {m.name} ({m.time})
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <select
+                                disabled
+                                value=""
+                                className="rounded-xl border border-white/10 bg-[#15284b]/50 px-3.5 py-2 text-xs font-bold text-slate-400 opacity-60 cursor-not-allowed"
+                            >
+                                <option value="">No Active Mass Schedule</option>
+                            </select>
+                        )}
                     </div>
 
                     {/* Check-In Grid: Left Keypad Terminal, Right Directory Lookup */}
@@ -310,9 +375,11 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
                                     </div>
                                 ) : (
                                     filteredRoster.map((member) => {
-                                        const isCheckedIn = state.attendances.some(
-                                            (a) => a.parishionerId === member.id && a.massId === activeMass.id
-                                        );
+                                        const isCheckedIn = activeMass
+                                            ? state.attendances.some(
+                                                  (a) => a.parishionerId === member.id && a.massId === activeMass.id
+                                              )
+                                            : false;
 
                                         return (
                                             <div
@@ -359,7 +426,7 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
                 </main>
 
                 {/* Kiosk Footer */}
-                <footer className="max-w-5xl mx-auto w-full pt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
+                <footer className="max-w-5xl mx-auto w-full pt-4 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-300 text-center sm:text-left">
                     <div>
                         <span>Sanctuary Entrance &bull; Automated PIN Attendance Terminal</span>
                     </div>
@@ -373,7 +440,7 @@ export default function PublicKiosk({ initialData }: PublicKioskProps) {
             {/* Check-In Celebration Modal */}
             {showCelebration && lastRecord && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-sm rounded-3xl bg-[#15284b] border border-amber-400/40 p-6 text-center text-white shadow-2xl animate-in zoom-in-95">
+                    <div className="w-full max-w-sm rounded-3xl bg-[#15284b] border border-amber-400/40 p-5 sm:p-6 text-center text-white shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
                         <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-amber-400 text-slate-950 mb-3 shadow-lg">
                             <CheckCircle2 className="size-9" />
                         </div>

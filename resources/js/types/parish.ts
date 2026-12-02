@@ -2,10 +2,114 @@ export type MinistryType =
     | 'Altar Server'
     | 'Choir'
     | 'Lector & Commentator'
-    | 'Extraordinary Minister (Lourdes)'
+    | 'LML'
+    | 'Lourdes'
+    | 'Usher'
     | 'Sound & Media AV'
     | 'SocCom'
-    | 'Pianist & Organist';
+    | 'Pianist & Organist'
+    | 'Extraordinary Minister of Holy Communion'
+    | 'Extraordinary Minister (Lourdes)';
+
+export interface MinistryGuideline {
+    ministry: MinistryType;
+    defaultRequired: number;
+    minRequired: number;
+    maxRequired: number;
+    description: string;
+    rolesDetail: string;
+}
+
+export const LITURGICAL_MINISTRY_GUIDELINES: Record<string, MinistryGuideline> = {
+    'Altar Server': {
+        ministry: 'Altar Server',
+        defaultRequired: 5,
+        minRequired: 5,
+        maxRequired: 11,
+        description: '5 to 11 ministers',
+        rolesDetail: 'A Solemn Mass requires a crucifer (cross bearer), two acolytes (candle bearers), a thurifer (for incense), a boat bearer, and often a Master of Ceremonies (MC) to coordinate liturgical movements.',
+    },
+    'Choir': {
+        ministry: 'Choir',
+        defaultRequired: 12,
+        minRequired: 8,
+        maxRequired: 25,
+        description: '8 to 20+ members',
+        rolesDetail: 'A full four-part (SATB) choir is generally utilized rather than a small vocal quartet, providing robust support for chanted propers, the Mass Ordinary, and complex hymns.',
+    },
+    'Lector & Commentator': {
+        ministry: 'Lector & Commentator',
+        defaultRequired: 3,
+        minRequired: 3,
+        maxRequired: 5,
+        description: '3 to 5 ministers',
+        rolesDetail: 'Duties are typically divided among one commentator to guide the assembly, one lector for the First Reading, and a second lector for the Second Reading and the Prayers of the Faithful.',
+    },
+    'LML': {
+        ministry: 'LML',
+        defaultRequired: 6,
+        minRequired: 6,
+        maxRequired: 12,
+        description: '6 ministers (Normal Mass) / 12 ministers (High Mass)',
+        rolesDetail: 'Lay Ministers of the Liturgy (LML) assist at the altar, assist in liturgical functions, and the reverent distribution of Holy Communion (6 for Normal Mass, 12 for High Mass).',
+    },
+    'Lourdes': {
+        ministry: 'Lourdes',
+        defaultRequired: 6,
+        minRequired: 6,
+        maxRequired: 8,
+        description: '6 ministers (Normal Mass) / 8 ministers (High Mass)',
+        rolesDetail: 'Lourdes ministers provide dedicated liturgical assistance and sanctuary support during parish Eucharistic celebrations (6 for Normal Mass, 8 for High Mass).',
+    },
+    'Usher': {
+        ministry: 'Usher',
+        defaultRequired: 3,
+        minRequired: 3,
+        maxRequired: 6,
+        description: '3 ministers (Normal Mass) / 6 ministers (High Mass)',
+        rolesDetail: 'Ushers welcome parishioners, assist in seating arrangements, guide communion processions, and maintain sanctuary order (3 for Normal Mass, 6 for High Mass).',
+    },
+    'Extraordinary Minister of Holy Communion': {
+        ministry: 'LML',
+        defaultRequired: 6,
+        minRequired: 6,
+        maxRequired: 12,
+        description: '6 ministers (Normal Mass) / 12 ministers (High Mass)',
+        rolesDetail: 'Liturgical guidelines for Lay Ministers of the Liturgy (LML) / Extraordinary Ministers.',
+    },
+    'Extraordinary Minister (Lourdes)': {
+        ministry: 'Lourdes',
+        defaultRequired: 6,
+        minRequired: 6,
+        maxRequired: 8,
+        description: '6 ministers (Normal Mass) / 8 ministers (High Mass)',
+        rolesDetail: 'Lourdes ministers provide dedicated liturgical assistance and sanctuary support.',
+    },
+    'Pianist & Organist': {
+        ministry: 'Pianist & Organist',
+        defaultRequired: 2,
+        minRequired: 1,
+        maxRequired: 4,
+        description: '1 to 3 ministers',
+        rolesDetail: '1 primary organist or pianist, frequently supported by 1 to 3 additional instrumentalists (such as strings, brass, or woodwinds) to elevate the solemnity of the music.',
+    },
+    'Sound & Media AV': {
+        ministry: 'Sound & Media AV',
+        defaultRequired: 2,
+        minRequired: 2,
+        maxRequired: 3,
+        description: '2 technicians',
+        rolesDetail: 'One technician is needed to actively mix the expanded audio inputs from the full choir and additional instruments, while a second manages slide projections or lighting adjustments.',
+    },
+    'SocCom': {
+        ministry: 'SocCom',
+        defaultRequired: 2,
+        minRequired: 2,
+        maxRequired: 4,
+        description: '2 to 3 members',
+        rolesDetail: 'Because High Masses are major parish events, they often require a dedicated photographer alongside one or two livestream operators to manage multiple camera angles for online broadcasts.',
+    },
+};
 
 export type ZoneType =
     | 'Zone 1'
@@ -70,6 +174,13 @@ export interface Parishioner {
     avatarUrl?: string;
     isActive: boolean;
     joinDate: string;
+    emailVerifiedAt?: string | null;
+    emailVerificationStatus?: 'pending' | 'verified' | 'delivery_failed' | 'expired';
+    emailVerificationSentAt?: string | null;
+    emailDeliveryFailedAt?: string | null;
+    emailDeliveryError?: string | null;
+    emailVerifiedAddress?: string | null;
+    emailVerificationToken?: string | null;
 }
 
 export interface AdminUser {
@@ -100,6 +211,9 @@ export interface MassCelebration {
     language: 'Cebuano' | 'English' | 'English/Cebuano' | 'English/Tagalog';
     typeBadge: 'SUNDAY MASS' | 'ANTICIPATED MASS' | 'YOUTH MASS' | 'FEAST MASS';
     slots: MinistrySlot[];
+    isActive?: boolean;
+    isCompleted?: boolean;
+    completedAt?: string;
 }
 
 export interface AttendanceRecord {
@@ -114,8 +228,9 @@ export interface AttendanceRecord {
     massName: string;
     checkInTime: string; // e.g. "05:42 AM"
     date: string;
-    status: 'On-Time' | 'Grace Period' | 'Late';
-    method: 'Kiosk PIN' | 'Admin Manual';
+    status: 'On-Time' | 'Grace Period' | 'Late' | 'Excused' | 'Absent';
+    method: 'Kiosk PIN' | 'Admin Manual' | 'Parishioner Self-Report' | 'System Auto';
+    notes?: string;
 }
 
 export type LiturgicalSeason =
@@ -126,3 +241,179 @@ export type LiturgicalSeason =
     | 'Holy Week'
     | 'Easter'
     | 'Pentecost';
+
+export interface AuthUserProfile {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    pin: string;
+    parishionerId?: string | null;
+    adminId?: string | null;
+    roles: string[];
+    permissions: string[];
+    isSuperAdmin?: boolean;
+}
+
+export interface ParishRole {
+    id: number;
+    name: string;
+    guardName: string;
+    isProtected: boolean;
+    permissions: string[];
+    usersCount: number;
+}
+
+export interface ParishPermission {
+    id: number;
+    name: string;
+    guardName: string;
+    category: string;
+    module: string;
+    roles: string[];
+}
+
+export interface RbacUser {
+    id: string;
+    name: string;
+    email: string;
+    pin: string;
+    role: string;
+    roles: string[];
+    parishionerId?: string | null;
+    adminId?: string | null;
+    memberId?: string | null;
+    zone?: ZoneType | null;
+    gkk?: string | null;
+    ministry?: MinistryType | null;
+    title?: string | null;
+}
+
+export interface ParishActivityLog {
+    id: number;
+    userName: string;
+    action: string;
+    module: string;
+    description: string;
+    ipAddress?: string;
+    timestamp: string;
+}
+
+export interface ParishNotification {
+    id: string;
+    title: string;
+    message: string;
+    type: 'info' | 'warning' | 'success' | 'event';
+    link?: string;
+    isRead: boolean;
+    read_at?: string | null;
+    timestamp: string;
+    created_at?: string;
+}
+
+export interface ParishSystemSettings {
+    parishName: string;
+    diocese: string;
+    liturgicalSeason: string;
+    gracePeriodMinutes: number;
+    lateThresholdMinutes: number;
+    contactEmail: string;
+    contactPhone: string;
+}
+
+export interface AutomationScheduleInfo {
+    enabled: boolean;
+    time?: string;
+    day?: number;
+    hours_before?: number;
+    last_run?: string | null;
+    next_run?: string | null;
+}
+
+export interface SmtpDiagnosticInfo {
+    mailer: string;
+    host: string;
+    port: number;
+    encryption: string;
+    from_address: string;
+    from_name: string;
+    has_username: boolean;
+    has_password: boolean;
+    connected: boolean;
+    status_message: string;
+}
+
+export interface AutomationSettingsRecord {
+    id?: number;
+    daily_report_enabled: boolean;
+    daily_report_time: string;
+    weekly_report_enabled: boolean;
+    weekly_report_day: number;
+    weekly_report_time: string;
+    monthly_report_enabled: boolean;
+    monthly_report_day: number;
+    monthly_report_time: string;
+    activity_reminders_enabled: boolean;
+    activity_reminder_hours_before: number;
+    activity_reminder_time: string;
+    safe_testing_mode: boolean;
+    test_email_recipient?: string | null;
+    last_daily_run_at?: string | null;
+    last_weekly_run_at?: string | null;
+    last_monthly_run_at?: string | null;
+    last_reminder_run_at?: string | null;
+}
+
+export interface AutomationRecipientRecord {
+    id: number;
+    user_id?: number | null;
+    name: string;
+    email: string;
+    role_type: 'super_admin' | 'admin' | 'coordinator' | 'ministry_leader' | 'staff';
+    ministry: string;
+    receive_daily: boolean;
+    receive_weekly: boolean;
+    receive_monthly: boolean;
+    receive_reminders: boolean;
+    receive_admin_alerts: boolean;
+    is_active: boolean;
+    created_at?: string;
+    user?: { id: number; name: string; email: string; role: string };
+}
+
+export interface EmailLogRecord {
+    id: number;
+    recipient_email: string;
+    recipient_name?: string | null;
+    subject: string;
+    email_type: string;
+    ministry?: string | null;
+    status: 'queued' | 'sent' | 'failed';
+    error_message?: string | null;
+    metadata?: Record<string, any>;
+    sent_at?: string | null;
+    created_at: string;
+}
+
+export interface AutomationOverviewData {
+    status: string;
+    overall_status: 'Active' | 'Disabled';
+    schedules: {
+        daily: AutomationScheduleInfo;
+        weekly: AutomationScheduleInfo;
+        monthly: AutomationScheduleInfo;
+        reminders: AutomationScheduleInfo;
+    };
+    counters: {
+        total_processed: number;
+        total_failed: number;
+        total_queued: number;
+        total_all: number;
+    };
+    smtp: SmtpDiagnosticInfo;
+    settings: AutomationSettingsRecord;
+    server_time: string;
+}
+
+
+

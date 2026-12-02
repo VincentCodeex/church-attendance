@@ -10,7 +10,9 @@ class Parishioner extends Model
     use HasFactory;
 
     protected $table = 'parishioners';
+
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
@@ -22,6 +24,13 @@ class Parishioner extends Model
         'gkk',
         'ministry',
         'email',
+        'email_verified_at',
+        'email_verification_status',
+        'email_verification_sent_at',
+        'email_delivery_failed_at',
+        'email_delivery_error',
+        'email_verified_address',
+        'email_verification_token',
         'phone',
         'avatar_url',
         'is_active',
@@ -31,7 +40,25 @@ class Parishioner extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'join_date' => 'date:Y-m-d',
+        'email_verified_at' => 'datetime',
+        'email_verification_sent_at' => 'datetime',
+        'email_delivery_failed_at' => 'datetime',
     ];
+
+    public function isEmailVerified(): bool
+    {
+        return $this->email_verification_status === 'verified' && ! empty($this->email_verified_at);
+    }
+
+    public function isVerificationPending(): bool
+    {
+        return $this->email_verification_status === 'pending';
+    }
+
+    public function hasDeliveryFailed(): bool
+    {
+        return $this->email_verification_status === 'delivery_failed';
+    }
 
     public function attendances()
     {
