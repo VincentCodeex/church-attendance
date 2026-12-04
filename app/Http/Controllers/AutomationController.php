@@ -598,6 +598,14 @@ class AutomationController extends Controller
         if ($mailer === 'log') {
             $connectionOk = false;
             $statusMessage = 'Local Log Mode Active (Emails saved to storage/logs/laravel.log; configure SMTP below to deliver to real inboxes)';
+        } elseif ($mailer === 'brevo') {
+            $hasKey = ! empty(config('services.brevo.key'));
+            $host = 'api.brevo.com';
+            $port = 443;
+            $connectionOk = $hasKey;
+            $statusMessage = $hasKey
+                ? 'Connected (Brevo HTTPS API • Port 443)'
+                : 'Brevo API key missing (Set BREVO_API_KEY in environment)';
         } elseif (! empty($host)) {
             $errno = 0;
             $errstr = '';
@@ -616,11 +624,11 @@ class AutomationController extends Controller
             'mailer' => $mailer,
             'host' => $host,
             'port' => $port,
-            'encryption' => config('mail.mailers.smtp.encryption') ?? 'tls',
+            'encryption' => $mailer === 'brevo' ? 'https' : (config('mail.mailers.smtp.encryption') ?? 'tls'),
             'from_address' => $fromAddress,
             'from_name' => $fromName,
-            'has_username' => ! empty($username),
-            'has_password' => ! empty(config('mail.mailers.smtp.password')),
+            'has_username' => $mailer === 'brevo' ? ! empty($fromAddress) : ! empty($username),
+            'has_password' => $mailer === 'brevo' ? ! empty(config('services.brevo.key')) : ! empty(config('mail.mailers.smtp.password')),
             'connected' => $connectionOk,
             'status_message' => $statusMessage,
         ];

@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Mail\Transports\BrevoApiTransport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -38,6 +40,10 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::before(function ($user, $ability) {
             return ($user && ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin')) ? true : null;
+        });
+
+        Mail::extend('brevo', function (array $config = []) {
+            return new BrevoApiTransport((string) ($config['key'] ?? config('services.brevo.key', '')));
         });
     }
 

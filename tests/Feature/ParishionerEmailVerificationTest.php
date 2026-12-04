@@ -9,6 +9,7 @@ use App\Services\EmailDeliverabilityService;
 use App\Services\ParishionerVerificationService;
 use Database\Seeders\RbacPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
@@ -713,5 +714,41 @@ class ParishionerEmailVerificationTest extends TestCase
         $throttled = $this->actingAs($parishionerUser)
             ->postJson('/api/parish/my-email/resend-verification');
         $throttled->assertStatus(429);
+    }
+
+    public function test_brevo_https_api_mail_transport_delivers_verification_email_over_port_443()
+    {
+        Http::fake([
+            'https://api.brevo.com/v3/smtp/email' => Http::response(['messageId' => '<test-brevo-123@brevo.com>'], 201),
+        ]);
+
+        config([
+            'mail.default' => 'brevo',
+            'services.brevo.key' => 'xkeysib-test-api-key',
+            'mail.from.address' => 'vincentanthony.delacruz8@gmail.com',
+            'mail.from.name' => 'Our Lady of Fatima Parish',
+        ]);
+
+        $parishioner = $this->createParishioner([
+            'name' => 'John Paulo Hilaga',
+            'email' => 'hilagajohnpaulo83@gmail.com',
+            'email_verification_status' => 'pending',
+            'email_verification_sent_at' => null,
+        ]);
+
+        $service = app(ParishionerVerificationService::class);
+        $result = $service->sendVerificationEmail($parishioner);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('pending', $result['status']);
+        $this->assertMatchesRegularExpression('/^[0-9]{6}$/', $result['verification_code']);
+
+        Http::assertSent(function ($request) use ($result) {
+            return $request->url() === 'https://api.brevo.com/v3/smtp/email'
+                && $request->hasHeader('api-key', 'xkeysib-test-api-key')
+                && $request['to'][0]['email'] === 'hilagajohnpaulo83@gmail.com'
+                && str_contains($request['subject'], $result['verification_code'])
+                && str_contains($request['htmlContent'], $result['verification_code']);
+        });
     }
 }
