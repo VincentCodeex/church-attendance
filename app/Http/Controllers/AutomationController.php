@@ -606,6 +606,14 @@ class AutomationController extends Controller
             $statusMessage = $hasKey
                 ? 'Connected (Brevo HTTPS API • Port 443)'
                 : 'Brevo API key missing (Set BREVO_API_KEY in environment)';
+        } elseif ($mailer === 'google_script') {
+            $hasUrl = ! empty(config('services.google_script.url'));
+            $host = 'script.google.com';
+            $port = 443;
+            $connectionOk = $hasUrl;
+            $statusMessage = $hasUrl
+                ? 'Connected (Gmail Apps Script HTTPS Relay • Port 443)'
+                : 'Google Script URL missing (Set GOOGLE_SCRIPT_MAIL_URL in environment)';
         } elseif (! empty($host)) {
             $errno = 0;
             $errstr = '';
@@ -620,15 +628,21 @@ class AutomationController extends Controller
             }
         }
 
+        $isHttpsApi = in_array($mailer, ['brevo', 'google_script'], true);
+
         return [
             'mailer' => $mailer,
             'host' => $host,
             'port' => $port,
-            'encryption' => $mailer === 'brevo' ? 'https' : (config('mail.mailers.smtp.encryption') ?? 'tls'),
+            'encryption' => $isHttpsApi ? 'https' : (config('mail.mailers.smtp.encryption') ?? 'tls'),
             'from_address' => $fromAddress,
             'from_name' => $fromName,
-            'has_username' => $mailer === 'brevo' ? ! empty($fromAddress) : ! empty($username),
-            'has_password' => $mailer === 'brevo' ? ! empty(config('services.brevo.key')) : ! empty(config('mail.mailers.smtp.password')),
+            'has_username' => $isHttpsApi ? ! empty($fromAddress) : ! empty($username),
+            'has_password' => match ($mailer) {
+                'brevo' => ! empty(config('services.brevo.key')),
+                'google_script' => ! empty(config('services.google_script.url')),
+                default => ! empty(config('mail.mailers.smtp.password')),
+            },
             'connected' => $connectionOk,
             'status_message' => $statusMessage,
         ];

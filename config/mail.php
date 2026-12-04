@@ -69,6 +69,10 @@ return [
             'transport' => 'brevo',
         ],
 
+        'google_script' => [
+            'transport' => 'google_script',
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),

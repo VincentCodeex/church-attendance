@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Mail\Transports\BrevoApiTransport;
+use App\Mail\Transports\GoogleScriptMailTransport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,13 @@ class AppServiceProvider extends ServiceProvider
 
         Mail::extend('brevo', function (array $config = []) {
             return new BrevoApiTransport((string) ($config['key'] ?? config('services.brevo.key', '')));
+        });
+
+        Mail::extend('google_script', function (array $config = []) {
+            return new GoogleScriptMailTransport(
+                (string) ($config['url'] ?? config('services.google_script.url', '')),
+                (string) ($config['token'] ?? config('services.google_script.token', ''))
+            );
         });
     }
 

@@ -751,4 +751,43 @@ class ParishionerEmailVerificationTest extends TestCase
                 && str_contains($request['htmlContent'], $result['verification_code']);
         });
     }
+
+    public function test_google_script_https_mail_transport_delivers_verification_email_over_port_443()
+    {
+        $fakeUrl = 'https://script.google.com/macros/s/AKfycbTestRelay/exec';
+
+        Http::fake([
+            $fakeUrl => Http::response(['ok' => true], 200),
+        ]);
+
+        config([
+            'mail.default' => 'google_script',
+            'services.google_script.url' => $fakeUrl,
+            'services.google_script.token' => 'fatima-relay-secret',
+            'mail.from.address' => 'vincentanthony.delacruz8@gmail.com',
+            'mail.from.name' => 'Our Lady of Fatima Parish',
+        ]);
+
+        $parishioner = $this->createParishioner([
+            'name' => 'John Paulo Hilaga',
+            'email' => 'hilagajohnpaulo83@gmail.com',
+            'email_verification_status' => 'pending',
+            'email_verification_sent_at' => null,
+        ]);
+
+        $service = app(ParishionerVerificationService::class);
+        $result = $service->sendVerificationEmail($parishioner);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('pending', $result['status']);
+        $this->assertMatchesRegularExpression('/^[0-9]{6}$/', $result['verification_code']);
+
+        Http::assertSent(function ($request) use ($fakeUrl, $result) {
+            return $request->url() === $fakeUrl
+                && $request['token'] === 'fatima-relay-secret'
+                && $request['to'] === 'hilagajohnpaulo83@gmail.com'
+                && str_contains($request['subject'], $result['verification_code'])
+                && str_contains($request['htmlBody'], $result['verification_code']);
+        });
+    }
 }
