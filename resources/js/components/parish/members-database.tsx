@@ -37,7 +37,13 @@ import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVe
 
 interface MembersDatabaseProps {
     parishioners: Parishioner[];
-    onAddParishioner: (newMember: Parishioner) => void;
+    onAddParishioner: (newMember: Parishioner) => Promise<{
+        success?: boolean;
+        parishioner?: Parishioner;
+        verification_status?: string;
+        verification_message?: string;
+        verification_error?: string | null;
+    } | void> | void;
     onUpdateParishioner: (updated: Parishioner) => void;
     onDeleteParishioner?: (id: string) => void;
     onArchiveParishioner?: (id: string) => void;
@@ -118,6 +124,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [newPhone, setNewPhone] = useState('');
     const [newPin, setNewPin] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
+    const [isCreatingMember, setIsCreatingMember] = useState(false);
 
     // Edit Member Form State
     const [editName, setEditName] = useState('');
@@ -414,7 +421,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 : true
         );
 
-    const handleCreateMember = (e: React.FormEvent) => {
+    const handleCreateMember = async (e: React.FormEvent) => {
         e.preventDefault();
         setFormError(null);
 
@@ -494,20 +501,36 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             emailVerificationSentAt: new Date().toISOString(),
         };
 
-        onAddParishioner(newMember);
-        setShowAddModal(false);
-        setFormError(null);
-        setNewName('');
-        setNewPin('');
-        setNewEmail('');
-        setNewPhone('');
-        setNewZone('Zone 1');
-        setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
-        setNewMinistry('Altar Server');
-        setBannerMessage({
-            type: 'info',
-            text: `Registration recorded for ${trimmedName}. A 48-hour secure verification email is being dispatched to ${cleanEmail}. Verification is Pending until confirmed by parishioner.`,
-        });
+        setIsCreatingMember(true);
+        try {
+            const res = await onAddParishioner(newMember);
+            setShowAddModal(false);
+            setFormError(null);
+            setNewName('');
+            setNewPin('');
+            setNewEmail('');
+            setNewPhone('');
+            setNewZone('Zone 1');
+            setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
+            setNewMinistry('Altar Server');
+            // Clear active filters so the newly registered parishioner immediately displays at the top as Pending Verification
+            setSelectedZone('All');
+            setSelectedGkk('All');
+            setSelectedMinistry('All');
+            setStatusFilter('Active');
+            setSearchQuery('');
+            const isFailed = res && res.verification_status === 'delivery_failed';
+            setBannerMessage({
+                type: isFailed ? 'error' : 'success',
+                text:
+                    (res && res.verification_message) ||
+                    `Registration saved for ${trimmedName}. Verification email dispatched to ${cleanEmail}. Status is Pending Verification until confirmed.`,
+            });
+        } catch (err: any) {
+            setFormError(err?.message || 'Unable to register parishioner. Please check the entered details and try again.');
+        } finally {
+            setIsCreatingMember(false);
+        }
     };
 
     const handlePrintId = () => {
@@ -1435,9 +1458,10 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </button>
                                 <button
                                     type="submit"
-                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white hover:bg-[#1d396a] cursor-pointer font-bold shadow-xs transition-all"
+                                    disabled={isCreatingMember}
+                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white hover:bg-[#1d396a] disabled:opacity-60 cursor-pointer font-bold shadow-xs transition-all"
                                 >
-                                    Register Parishioner
+                                    {isCreatingMember ? 'Registering & Sending Email...' : 'Register Parishioner'}
                                 </button>
                             </div>
                         </form>

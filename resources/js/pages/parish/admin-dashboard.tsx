@@ -752,30 +752,29 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     };
 
     const handleAddParishioner = async (newMember: Parishioner) => {
-        const updated = {
-            ...state,
-            parishioners: [newMember, ...state.parishioners],
-        };
-        setState(updated);
-        saveParishState(updated);
+        const res = await apiAddParishioner({
+            name: newMember.name,
+            zone: newMember.zone,
+            gkk: newMember.gkk,
+            ministry: newMember.ministry,
+            pin: newMember.pin,
+            email: newMember.email,
+            phone: newMember.phone,
+        });
 
-        try {
-            const res = await apiAddParishioner({
-                name: newMember.name,
-                zone: newMember.zone,
-                gkk: newMember.gkk,
-                ministry: newMember.ministry,
-                pin: newMember.pin,
-                email: newMember.email,
-                phone: newMember.phone,
-            });
-            if (res.state) {
-                setState(res.state);
-                saveParishState(res.state);
-            }
-        } catch (err) {
-            console.error('Add parishioner error', err);
+        if (res.state) {
+            setState(res.state);
+            saveParishState(res.state);
+        } else if (res.parishioner) {
+            const updated = {
+                ...state,
+                parishioners: [res.parishioner, ...state.parishioners],
+            };
+            setState(updated);
+            saveParishState(updated);
         }
+
+        return res;
     };
 
     const handleUpdateParishioner = async (updatedMember: Parishioner) => {

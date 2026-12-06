@@ -790,4 +790,54 @@ class ParishionerEmailVerificationTest extends TestCase
                 && str_contains($request['htmlBody'], $result['verification_code']);
         });
     }
+
+    public function test_registering_new_parishioner_after_deletion_generates_unique_member_id_and_sends_verification_email()
+    {
+        Mail::fake();
+
+        $year = date('Y');
+        $p1 = $this->createParishioner(['member_id' => "FAT-{$year}-001", 'email' => 'member.one@gmail.com']);
+        $p2 = $this->createParishioner(['member_id' => "FAT-{$year}-002", 'email' => 'member.two@gmail.com']);
+        $p3 = $this->createParishioner(['member_id' => "FAT-{$year}-003", 'email' => 'member.three@gmail.com']);
+
+        // Delete the middle member so count (2) + 1 === 3, which previously collided with FAT-YYYY-003!
+        $p2->delete();
+
+        $response = $this->actingAs($this->superAdmin)->postJson('/api/parish/parishioners', [
+            'name' => 'Cyrill Jay Barbadillo',
+            'zone' => 'Zone 4',
+            'gkk' => 'San Vicente Ferrer, Upper Matti',
+            'ministry' => 'Altar Server',
+            'pin' => '0000',
+            'email' => 'cyrilbarbadillo15@gmail.com',
+            'phone' => '09913576329',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'verification_status' => 'pending',
+                'parishioner' => [
+                    'name' => 'Cyrill Jay Barbadillo',
+                    'memberId' => "FAT-{$year}-004",
+                    'emailVerificationStatus' => 'pending',
+                ],
+            ]);
+
+        $this->assertDatabaseHas('parishioners', [
+            'name' => 'Cyrill Jay Barbadillo',
+            'member_id' => "FAT-{$year}-004",
+            'email' => 'cyrilbarbadillo15@gmail.com',
+            'email_verification_status' => 'pending',
+        ]);
+
+        // Ensure state returned to dashboard contains the new parishioner with pending status
+        $returned = collect($response->json('state.parishioners'))->firstWhere('email', 'cyrilbarbadillo15@gmail.com');
+        $this->assertNotNull($returned);
+        $this->assertEquals('pending', $returned['emailVerificationStatus']);
+
+        Mail::assertSent(ParishionerEmailVerificationMail::class, function ($mail) {
+            return $mail->hasTo('cyrilbarbadillo15@gmail.com');
+        });
+    }
 }

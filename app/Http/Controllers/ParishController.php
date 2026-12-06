@@ -149,7 +149,7 @@ class ParishController extends Controller
         $authUser = Auth::user();
         $canViewVerificationToken = $authUser && ($authUser->isSuperAdmin() || $authUser->isAdmin());
 
-        $parishioners = Parishioner::all()->map(function ($p) use ($canViewVerificationToken) {
+        $parishioners = Parishioner::orderByDesc('created_at')->get()->map(function ($p) use ($canViewVerificationToken) {
             return [
                 'id' => $p->id,
                 'memberId' => $p->member_id,
@@ -1062,8 +1062,25 @@ class ParishController extends Controller
             ], 422);
         }
 
-        $count = Parishioner::count() + 1;
-        $memberId = 'FAT-2026-'.str_pad($count, 3, '0', STR_PAD_LEFT);
+        // Generate guaranteed-unique member_id (never collides after deletions)
+        $year = date('Y');
+        $prefix = "FAT-{$year}-";
+        $maxNum = Parishioner::where('member_id', 'like', $prefix.'%')
+            ->pluck('member_id')
+            ->map(function (string $mid) use ($prefix): int {
+                $suffix = substr($mid, strlen($prefix));
+
+                return ctype_digit($suffix) ? (int) $suffix : 0;
+            })
+            ->max() ?? 0;
+
+        $nextNum = max($maxNum + 1, Parishioner::count() + 1);
+        $memberId = $prefix.str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+        while (Parishioner::where('member_id', $memberId)->exists()) {
+            $nextNum++;
+            $memberId = $prefix.str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+        }
+
         $pin = $validated['pin'];
         $id = 'par-'.time().'-'.rand(100, 999);
 
