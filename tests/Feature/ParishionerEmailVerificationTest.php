@@ -840,4 +840,38 @@ class ParishionerEmailVerificationTest extends TestCase
             return $mail->hasTo('cyrilbarbadillo15@gmail.com');
         });
     }
+
+    public function test_clicking_verify_email_button_behind_https_reverse_proxy_updates_status_from_pending_to_verified()
+    {
+        $parishioner = $this->createParishioner([
+            'email' => 'button.click.verify@gmail.com',
+            'email_verification_status' => 'pending',
+            'email_verified_at' => null,
+        ]);
+
+        $user = User::factory()->create([
+            'name' => $parishioner->name,
+            'email' => 'button.click.verify@gmail.com',
+            'role' => 'servant',
+            'parishioner_id' => $parishioner->id,
+            'email_verified_at' => null,
+        ]);
+
+        $service = app(ParishionerVerificationService::class);
+        $signedUrl = $service->generateVerificationUrl($parishioner);
+
+        // Simulate clicking the orange "VERIFY MY EMAIL ADDRESS" button with email client tracking params
+        $clickUrl = $signedUrl.'&utm_source=gmail&utm_medium=email';
+
+        $response = $this->get($clickUrl);
+        $response->assertStatus(200);
+        $response->assertViewIs('emails.verification-result');
+        $response->assertViewHas('result', 'verified');
+
+        $parishioner->refresh();
+        $user->refresh();
+        $this->assertSame('verified', $parishioner->email_verification_status);
+        $this->assertNotNull($parishioner->email_verified_at);
+        $this->assertNotNull($user->email_verified_at);
+    }
 }

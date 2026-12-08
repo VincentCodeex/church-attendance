@@ -22,8 +22,13 @@ class ParishionerVerificationController extends Controller
      */
     public function verify(Request $request, string $id, string $hash): View
     {
-        // Check for signature validity and expiration
-        if (! $request->hasValidSignature()) {
+        $ignoredQueryParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid'];
+
+        // Validate signed URL (also supports relative signature behind HTTPS reverse proxies like Render)
+        $hasValidSignature = $request->hasValidSignatureWhileIgnoring($ignoredQueryParams)
+            || $request->hasValidSignature(false);
+
+        if (! $hasValidSignature) {
             // Check if expired
             $expires = (int) $request->query('expires', 0);
             if ($expires > 0 && time() > $expires) {
@@ -138,7 +143,7 @@ class ParishionerVerificationController extends Controller
     public function resendVerification(Request $request, string $id): JsonResponse
     {
         $user = $request->user();
-        if (! $user || (! $user->isSuperAdmin() && ! $user->isAdmin() && ! $user->hasRole(['coordinator', 'Coordinator']))) {
+        if (! $user || (! $user->isSuperAdmin() && ! $user->isStaff())) {
             abort(403, 'Unauthorized: Only authorized administrators can resend verification emails.');
         }
 
@@ -177,7 +182,7 @@ class ParishionerVerificationController extends Controller
     public function correctEmail(Request $request, string $id): JsonResponse
     {
         $user = $request->user();
-        if (! $user || (! $user->isSuperAdmin() && ! $user->isAdmin() && ! $user->hasRole(['coordinator', 'Coordinator']))) {
+        if (! $user || (! $user->isSuperAdmin() && ! $user->isStaff())) {
             abort(403, 'Unauthorized: Only authorized administrators can correct parishioner email addresses.');
         }
 
