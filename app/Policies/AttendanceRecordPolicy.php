@@ -12,7 +12,7 @@ class AttendanceRecordPolicy
      */
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin') {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 
@@ -26,7 +26,7 @@ class AttendanceRecordPolicy
     {
         return $user->can('view attendance')
             || $user->can('view-dashboard')
-            || $user->hasRole(['admin', 'Admin', 'staff', 'Staff', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -40,7 +40,7 @@ class AttendanceRecordPolicy
         }
 
         return $user->can('view attendance')
-            || $user->hasRole(['admin', 'Admin', 'staff', 'Staff', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -52,7 +52,7 @@ class AttendanceRecordPolicy
             || $user->can('record-manual-attendance')
             || $user->can('record-kiosk-attendance')
             || $user->can('access-kiosk-checkin')
-            || $user->hasRole(['admin', 'Admin', 'staff', 'Staff', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -61,7 +61,7 @@ class AttendanceRecordPolicy
     public function update(User $user, AttendanceRecord $record): bool
     {
         return $user->can('edit attendance')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -71,7 +71,7 @@ class AttendanceRecordPolicy
     {
         return $user->can('delete attendance')
             || $user->can('delete-attendance')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isSuperAdmin();
     }
 
     /**
@@ -80,7 +80,7 @@ class AttendanceRecordPolicy
     public function excuse(User $user): bool
     {
         return $user->can('mark absent excused')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -88,7 +88,7 @@ class AttendanceRecordPolicy
      */
     public function reportAbsence(User $user, ?string $targetParishionerId = null): bool
     {
-        if ($user->hasRole(['admin', 'Admin', 'staff', 'Staff', 'coordinator', 'Coordinator', 'super_admin', 'Super Admin'])) {
+        if ($user->isStaff()) {
             return true;
         }
 

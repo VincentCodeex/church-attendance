@@ -2,11 +2,16 @@
 
 namespace App\Providers;
 
+use App\Events\UserRoleSynchronized;
+use App\Listeners\LogAutomaticRoleChange;
 use App\Mail\Transports\BrevoApiTransport;
 use App\Mail\Transports\GoogleScriptMailTransport;
+use App\Models\Parishioner;
+use App\Observers\ParishionerObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -40,8 +45,11 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Gate::before(function ($user, $ability) {
-            return ($user && ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin')) ? true : null;
+            return ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) ? true : null;
         });
+
+        Parishioner::observe(ParishionerObserver::class);
+        Event::listen(UserRoleSynchronized::class, LogAutomaticRoleChange::class);
 
         Mail::extend('brevo', function (array $config = []) {
             return new BrevoApiTransport((string) ($config['key'] ?? config('services.brevo.key', '')));

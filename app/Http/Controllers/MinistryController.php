@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\AttendanceRecord;
 use App\Models\Ministry;
 use App\Models\Parishioner;
+use App\Services\RoleSynchronizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -101,6 +102,7 @@ class MinistryController extends Controller
             $coordName = Parishioner::find($validated['coordinator_parishioner_id'])?->name ?? $coordName;
         }
 
+        $wasActive = (bool) $ministry->is_active;
         $ministry->update([
             'name' => isset($validated['name']) ? trim($validated['name']) : $ministry->name,
             'slug' => isset($validated['name']) ? Str::slug($validated['name']) : $ministry->slug,
@@ -110,6 +112,13 @@ class MinistryController extends Controller
             'meeting_schedule' => array_key_exists('meeting_schedule', $validated) ? $validated['meeting_schedule'] : $ministry->meeting_schedule,
             'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $ministry->is_active,
         ]);
+
+        if ($wasActive !== (bool) $ministry->is_active) {
+            $syncService = app(RoleSynchronizationService::class);
+            foreach ($ministry->parishioners as $member) {
+                $syncService->syncForParishioner($member, 'ministry_status_changed');
+            }
+        }
 
         ActivityLog::record('UPDATE_MINISTRY', 'Ministry Management', "Updated ministry '{$ministry->name}'.");
 
@@ -146,15 +155,19 @@ class MinistryController extends Controller
             $parishioner->update(['ministry' => $ministry->name]);
         }
 
+        $roleSync = app(RoleSynchronizationService::class)->syncForParishioner($parishioner, 'ministry_assigned');
+
+        $roleLabel = $validated['role_in_ministry'] ?? 'Member';
         ActivityLog::record(
             'ASSIGN_MINISTRY_MEMBER',
             'Ministry Management',
-            "Assigned {$parishioner->name} to {$ministry->name} ({$validated['role_in_ministry']})."
+            "Assigned {$parishioner->name} to {$ministry->name} ({$roleLabel})."
         );
 
         return response()->json([
             'status' => 'success',
             'message' => "{$parishioner->name} added to {$ministry->name}.",
+            'role_sync' => $roleSync,
             'ministry' => $this->formatMinistry($ministry->load(['coordinator', 'parishioners']), AttendanceRecord::where('ministry', $ministry->name)->count()),
         ]);
     }
@@ -168,16 +181,20 @@ class MinistryController extends Controller
         $ministry->parishioners()->detach($parishioner->id);
 
         // Keep primary ministry column synced with remaining ministries (or 'None' if none left)
-        if (strtolower((string) $parishioner->ministry) === strtolower($ministry->name)) {
-            $remaining = $parishioner->ministries()->first();
-            $parishioner->update(['ministry' => $remaining ? $remaining->name : 'None']);
+        $remaining = $parishioner->ministries()->where('ministries.is_active', true)->first();
+        if (! $remaining || strtolower((string) $parishioner->ministry) === strtolower($ministry->name)) {
+            $parishioner->ministry = $remaining ? $remaining->name : 'None';
+            $parishioner->saveQuietly();
         }
+
+        $roleSync = app(RoleSynchronizationService::class)->syncForParishioner($parishioner, 'ministry_removed');
 
         ActivityLog::record('REMOVE_MINISTRY_MEMBER', 'Ministry Management', "Removed {$parishioner->name} from {$ministry->name}.");
 
         return response()->json([
             'status' => 'success',
             'message' => "{$parishioner->name} removed from {$ministry->name}.",
+            'role_sync' => $roleSync,
             'ministry' => $this->formatMinistry($ministry->load(['coordinator', 'parishioners']), AttendanceRecord::where('ministry', $ministry->name)->count()),
         ]);
     }
@@ -204,6 +221,7 @@ class MinistryController extends Controller
             ],
         ]);
         $parishioner->update(['ministry' => $toMinistry->name]);
+        $roleSync = app(RoleSynchronizationService::class)->syncForParishioner($parishioner, 'ministry_transferred');
 
         ActivityLog::record(
             'TRANSFER_MINISTRY_MEMBER',
@@ -214,6 +232,7 @@ class MinistryController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => "Transferred {$parishioner->name} to {$toMinistry->name}.",
+            'role_sync' => $roleSync,
         ]);
     }
 

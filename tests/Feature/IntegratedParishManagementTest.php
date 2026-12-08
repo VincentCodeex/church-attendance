@@ -48,7 +48,7 @@ class IntegratedParishManagementTest extends TestCase
             'role' => 'super_admin',
             'status' => 'active',
         ]);
-        $this->superAdmin->assignRole(['Super Admin', 'super_admin']);
+        $this->superAdmin->syncRoles(['Super Admin']);
 
         $this->parishionerA = Parishioner::create([
             'id' => 'par-test-a',
@@ -78,7 +78,7 @@ class IntegratedParishManagementTest extends TestCase
             'parishioner_id' => $this->parishionerA->id,
             'status' => 'active',
         ]);
-        $this->parishionerUserA->assignRole(['User', 'parishioner']);
+        $this->parishionerUserA->syncRoles(['Parishioner']);
 
         $this->parishionerB = Parishioner::create([
             'id' => 'par-test-b',
@@ -108,7 +108,7 @@ class IntegratedParishManagementTest extends TestCase
             'parishioner_id' => $this->parishionerB->id,
             'status' => 'active',
         ]);
-        $this->parishionerUserB->assignRole(['User', 'parishioner']);
+        $this->parishionerUserB->syncRoles(['Servant']);
     }
 
     public function test_module_1_register_general_parishioner_without_ministry_and_export_csv(): void

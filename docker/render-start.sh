@@ -40,6 +40,8 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ] && { [ -n "${DB_URL:-}" ] || [ -n "${D
     php artisan migrate --force --no-interaction
     echo ">>> Ensuring integrated parish permissions, ministries, and appointment categories..."
     php artisan db:seed --class=IntegratedParishSeeder --force --no-interaction || true
+    echo ">>> Synchronizing 4 canonical parish user roles (Super Admin, Staff, Servant, Parishioner)..."
+    php artisan parish:sync-roles --trigger=render_deploy --no-interaction || true
 fi
 
 # Optionally seed initial roles/parish data ONLY when the users table is completely empty

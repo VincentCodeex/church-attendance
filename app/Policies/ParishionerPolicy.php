@@ -12,7 +12,7 @@ class ParishionerPolicy
      */
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin') {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 
@@ -26,7 +26,7 @@ class ParishionerPolicy
     {
         return $user->can('view-parishioners-database')
             || $user->can('view members')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -41,7 +41,7 @@ class ParishionerPolicy
 
         return $user->can('view-parishioners-database')
             || $user->can('view members')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -51,7 +51,7 @@ class ParishionerPolicy
     {
         return $user->can('create-parishioner')
             || $user->can('create members')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -66,7 +66,7 @@ class ParishionerPolicy
 
         return $user->can('edit-parishioner')
             || $user->can('edit members')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -76,7 +76,7 @@ class ParishionerPolicy
     {
         return $user->can('delete-parishioner')
             || $user->can('delete members')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isSuperAdmin();
     }
 
     /**
@@ -85,7 +85,7 @@ class ParishionerPolicy
     public function archive(User $user, Parishioner $parishioner): bool
     {
         return $user->can('archive members')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -94,6 +94,6 @@ class ParishionerPolicy
     public function restore(User $user, Parishioner $parishioner): bool
     {
         return $user->can('restore members')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isSuperAdmin();
     }
 }

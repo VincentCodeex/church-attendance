@@ -11,7 +11,7 @@ class UserPolicy
      */
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin') {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 
@@ -23,7 +23,7 @@ class UserPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('manage users') || $user->hasRole(['admin', 'Admin', 'super_admin', 'Super Admin']);
+        return $user->can('manage users') || $user->isSuperAdmin();
     }
 
     /**
@@ -36,13 +36,13 @@ class UserPolicy
             return true;
         }
 
-        return $user->can('manage users') || $user->hasRole(['admin', 'Admin', 'super_admin', 'Super Admin']);
+        return $user->can('manage users') || $user->isSuperAdmin();
     }
 
     /**
      * Determine whether the user can update the model.
      * Prevents IDOR by strictly ensuring regular users can only edit their own user account.
-     * Administrators cannot edit Super Admins unless they are Super Admin themselves.
+     * Staff/Administrators cannot edit Super Admins unless they are Super Admin themselves.
      */
     public function update(User $user, User $model): bool
     {
@@ -52,9 +52,9 @@ class UserPolicy
         }
 
         // Administrative update
-        if ($user->can('manage users') || $user->hasRole(['admin', 'Admin'])) {
+        if ($user->can('manage users') || $user->isSuperAdmin()) {
             // Cannot modify a Super Admin unless user is a Super Admin
-            if ($model->hasRole(['super_admin', 'Super Admin']) || $model->role === 'super_admin') {
+            if ($model->isSuperAdmin()) {
                 return false;
             }
 
@@ -74,11 +74,11 @@ class UserPolicy
             return false;
         }
 
-        // Only Super Admin can delete admin or super admin accounts
-        if ($model->hasRole(['super_admin', 'Super Admin', 'admin', 'Admin'])) {
-            return $user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin';
+        // Only Super Admin can delete Super Admin or Staff accounts
+        if ($model->isSuperAdmin() || $model->isStaff()) {
+            return $user->isSuperAdmin();
         }
 
-        return $user->can('manage users') || $user->hasRole(['admin', 'Admin', 'super_admin', 'Super Admin']);
+        return $user->can('manage users') || $user->isSuperAdmin();
     }
 }

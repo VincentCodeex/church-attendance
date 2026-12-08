@@ -51,8 +51,8 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
     // Central dashboard router: validates authentication and routes to role-specific dashboard
     Route::get('/dashboard', [ParishController::class, 'showDashboard'])->name('dashboard');
 
-    // 1. Super Admin Zone (Strictly isolated by role and permission)
-    Route::middleware(['role:super_admin|Super Admin', 'permission:view super admin dashboard|view-dashboard'])
+    // 1. Super Admin Zone (Strictly isolated to Super Admin)
+    Route::middleware(['role:Super Admin', 'permission:view super admin dashboard|view-dashboard'])
         ->prefix('super-admin')
         ->group(function () {
             Route::get('/dashboard', [ParishController::class, 'showSuperAdminDashboard'])->name('super-admin.dashboard');
@@ -60,25 +60,32 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
             Route::get('/settings', [ParishController::class, 'showSuperAdminSettings'])->name('super-admin.settings');
         });
 
-    // 2. Parish Administrator Zone
-    Route::middleware(['role:admin|super_admin|Admin|Super Admin', 'permission:view admin dashboard|view-dashboard'])
+    // 2. Parish Administrator Zone (Super Admin)
+    Route::middleware(['role:Super Admin', 'permission:view admin dashboard|view-dashboard'])
         ->prefix('admin')
         ->group(function () {
             Route::get('/dashboard', [ParishController::class, 'showAdminDashboard'])->name('admin.dashboard');
             Route::get('/users', [ParishController::class, 'showAdminUsers'])->name('admin.users');
         });
     Route::get('/admin', fn () => redirect()->route('admin.dashboard'))
-        ->middleware(['role:admin|super_admin|Admin|Super Admin']);
+        ->middleware(['role:Super Admin']);
 
-    // 3. Sanctuary Staff & Coordinator Zone
-    Route::middleware(['role:staff|coordinator|admin|super_admin|Staff|Coordinator|Admin|Super Admin', 'permission:view staff dashboard|view-dashboard'])
+    // 3. Parish Office Staff Zone
+    Route::middleware(['role:Staff|Super Admin', 'permission:view staff dashboard|view-dashboard'])
         ->prefix('staff')
         ->group(function () {
             Route::get('/dashboard', [ParishController::class, 'showStaffDashboard'])->name('staff.dashboard');
         });
 
-    // 4. Parishioner / Registered Member Zone
-    Route::middleware(['role:parishioner|staff|coordinator|admin|super_admin|User|Staff|Coordinator|Admin|Super Admin'])
+    // 4. Ministry Servant Zone
+    Route::middleware(['role:Servant|Staff|Super Admin'])
+        ->prefix('servant')
+        ->group(function () {
+            Route::get('/dashboard', [ParishController::class, 'showServantDashboard'])->name('servant.dashboard');
+        });
+
+    // 5. Parishioner / Registered Member Zone
+    Route::middleware(['role:Parishioner|Servant|Staff|Super Admin'])
         ->prefix('parishioner')
         ->group(function () {
             Route::get('/dashboard', [ParishController::class, 'showParishionerDashboard'])->name('parishioner.dashboard');
@@ -182,6 +189,7 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         // RBAC Management Matrix
         Route::get('/roles', [ParishController::class, 'apiGetRoles']);
         Route::post('/roles', [ParishController::class, 'apiCreateRole']);
+        Route::post('/roles/sync-all', [ParishController::class, 'apiSyncAllRoles']);
         Route::put('/roles/{id}/permissions', [ParishController::class, 'apiUpdateRolePermissions']);
         Route::delete('/roles/{id}', [ParishController::class, 'apiDeleteRole']);
         Route::get('/permissions', [ParishController::class, 'apiGetPermissions']);

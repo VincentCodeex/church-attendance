@@ -16,6 +16,7 @@ use App\Models\ParishSetting;
 use App\Models\User;
 use App\Services\EmailDeliverabilityService;
 use App\Services\ParishionerVerificationService;
+use App\Services\RoleSynchronizationService;
 use Carbon\Carbon;
 use Database\Seeders\ParishDatabaseSeeder;
 use Illuminate\Http\Request;
@@ -301,7 +302,7 @@ class ParishController extends Controller
                         'id' => $r->id,
                         'name' => $r->name,
                         'guardName' => $r->guard_name,
-                        'isProtected' => in_array($r->name, ['super_admin', 'Super Admin']),
+                        'isProtected' => in_array($r->name, RoleSynchronizationService::CANONICAL_ROLES, true),
                         'permissions' => $r->permissions->pluck('name')->values()->all(),
                         'usersCount' => User::role($r->name)->count(),
                     ];
@@ -359,7 +360,7 @@ class ParishController extends Controller
                 });
             }
 
-            if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff() || $authModel->isParishioner()) {
+            if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff() || $authModel->isMemberPortalUser()) {
                 $notifQuery = Notification::latest()->take(30);
                 if (! $authModel->isAdmin() && ! $authModel->isStaff()) {
                     $notifQuery->where(function ($q) use ($authModel) {
@@ -447,14 +448,14 @@ class ParishController extends Controller
         $this->autoCompleteExpiredMasses(0);
         $state = $this->getParishState();
 
-        // Server-side role dispatcher: resolve verified primary role
+        // Server-side role dispatcher: resolve verified primary role among the 4 canonical roles
         $role = 'parishioner';
         if ($user->isSuperAdmin()) {
             $role = 'super_admin';
-        } elseif ($user->isAdmin()) {
-            $role = 'admin';
         } elseif ($user->isStaff()) {
             $role = 'staff';
+        } elseif ($user->isServant()) {
+            $role = 'servant';
         }
 
         return Inertia::render('parish/admin-dashboard', [
@@ -564,6 +565,22 @@ class ParishController extends Controller
     }
 
     /**
+     * Show Ministry Servant Dashboard
+     */
+    public function showServantDashboard()
+    {
+        $user = Auth::user();
+        abort_if(! $user || (! $user->isServant() && ! $user->isStaff()), 403, 'Access Denied: Servant or Staff role required.');
+
+        $state = $this->getParishState();
+
+        return Inertia::render('parish/admin-dashboard', [
+            'initialData' => $state,
+            'dashboardRole' => 'servant',
+        ]);
+    }
+
+    /**
      * Show Parishioner / Member Dashboard
      */
     public function showParishionerDashboard()
@@ -575,7 +592,7 @@ class ParishController extends Controller
 
         return Inertia::render('parish/admin-dashboard', [
             'initialData' => $state,
-            'dashboardRole' => 'parishioner',
+            'dashboardRole' => $user->isServant() ? 'servant' : 'parishioner',
         ]);
     }
 
@@ -1168,18 +1185,20 @@ class ParishController extends Controller
         }
 
         $userEmail = $validated['email'];
+        $hasMinistry = strtolower($assignedMinistry) !== 'none';
+        $initialSlug = $hasMinistry ? 'servant' : 'parishioner';
         $pUser = User::updateOrCreate(
             ['email' => $userEmail],
             [
                 'name' => $parishioner->name,
                 'password' => Hash::make($pin),
                 'pin' => $pin,
-                'role' => 'parishioner',
+                'role' => $initialSlug,
                 'parishioner_id' => $parishioner->id,
                 'email_verified_at' => null,
             ]
         );
-        $pUser->syncRoles(['parishioner']);
+        app(RoleSynchronizationService::class)->syncUserRole($pUser, 'parishioner_registration');
 
         // Execute real SMTP delivery of the verification link
         $verificationResult = app(ParishionerVerificationService::class)->sendVerificationEmail($parishioner);
@@ -1307,6 +1326,7 @@ class ParishController extends Controller
                 $userUpdates['password'] = Hash::make($parishioner->pin);
             }
             $user->update($userUpdates);
+            app(RoleSynchronizationService::class)->syncUserRole($user, 'parishioner_profile_updated');
         }
 
         ActivityLog::record('EDIT_MEMBER', 'Parishioners Roster', "Updated details for member {$parishioner->name} ({$parishioner->member_id})");
@@ -1932,23 +1952,33 @@ class ParishController extends Controller
             'avatar_color' => 'bg-indigo-600',
         ]);
 
-        $roleName = $request->input('access_role', 'admin');
+        $requestedAccessRole = RoleSynchronizationService::normalizeRoleName($request->input('access_role', 'Staff')) ?? RoleSynchronizationService::ROLE_STAFF;
+        $caller = Auth::user();
+        if ($requestedAccessRole === RoleSynchronizationService::ROLE_SUPER_ADMIN && (! $caller || ! $caller->isSuperAdmin())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only an existing Super Admin can create another Super Admin.',
+            ], 403);
+        }
+        $canonicalSlug = RoleSynchronizationService::toSlug($requestedAccessRole);
+        Role::firstOrCreate(['name' => $requestedAccessRole, 'guard_name' => 'web']);
+
         $adminUser = User::updateOrCreate(
             ['email' => $validated['email']],
             [
                 'name' => $validated['name'],
                 'password' => Hash::make($validated['pin']),
                 'pin' => $validated['pin'],
-                'role' => $roleName,
+                'role' => $canonicalSlug,
                 'admin_id' => $admin->id,
             ]
         );
-        $adminUser->syncRoles([$roleName]);
+        $adminUser->syncRoles([$requestedAccessRole]);
 
         session(['current_admin_id' => $admin->id]);
         ParishSetting::set('current_admin_id', $admin->id);
 
-        ActivityLog::record('CREATE_ADMIN', 'Access Control', "Registered new administrator {$admin->name} with role {$roleName}");
+        ActivityLog::record('CREATE_ADMIN', 'Access Control', "Registered new parish office personnel {$admin->name} with role {$requestedAccessRole}");
 
         return response()->json(['success' => true, 'adminId' => $admin->id, 'state' => $this->getParishState()]);
     }
@@ -2050,15 +2080,20 @@ class ParishController extends Controller
             if ($admin) {
                 $user = User::where('email', $admin->email)->orWhere('admin_id', $admin->id)->first();
                 if (! $user) {
+                    $isSuperAdm = $admin->id === 'admin-1'
+                        || str_contains(strtolower((string) $admin->role), 'super admin')
+                        || str_contains(strtolower((string) $admin->role), 'parish priest');
+                    $spatieRole = $isSuperAdm ? RoleSynchronizationService::ROLE_SUPER_ADMIN : RoleSynchronizationService::ROLE_STAFF;
+                    Role::firstOrCreate(['name' => $spatieRole, 'guard_name' => 'web']);
                     $user = User::create([
                         'name' => $admin->name,
                         'email' => $admin->email,
                         'password' => Hash::make($admin->pin),
                         'pin' => $admin->pin,
-                        'role' => $admin->id === 'admin-1' ? 'super_admin' : 'admin',
+                        'role' => RoleSynchronizationService::toSlug($spatieRole),
                         'admin_id' => $admin->id,
                     ]);
-                    $user->syncRoles([$user->role]);
+                    $user->syncRoles([$spatieRole]);
                 }
             }
         }
@@ -2081,7 +2116,7 @@ class ParishController extends Controller
                         'role' => 'parishioner',
                         'parishioner_id' => $parishioner->id,
                     ]);
-                    $user->syncRoles(['parishioner']);
+                    app(RoleSynchronizationService::class)->syncUserRole($user, 'login_auto_provision');
                 }
             }
         }
@@ -2125,6 +2160,10 @@ class ParishController extends Controller
             ], 401);
         }
 
+        // Automatically ensure role is synchronized with current ministry/staff responsibilities on login
+        app(RoleSynchronizationService::class)->syncUserRole($user, 'login_sync');
+        $user->refresh()->load('roles');
+
         Auth::login($user);
         $request->session()->regenerate();
 
@@ -2138,7 +2177,7 @@ class ParishController extends Controller
             ParishSetting::set('current_admin_id', $user->admin_id);
         }
 
-        $isSuper = $user->role === 'super_admin' || $user->hasRole('super_admin');
+        $isSuper = $user->isSuperAdmin();
         $allPermNames = Permission::all()->pluck('name')->values()->all();
         $userPerms = $isSuper
             ? $allPermNames
@@ -2234,7 +2273,7 @@ class ParishController extends Controller
                 'id' => $r->id,
                 'name' => $r->name,
                 'guardName' => $r->guard_name,
-                'isProtected' => in_array($r->name, ['super_admin']),
+                'isProtected' => in_array($r->name, RoleSynchronizationService::CANONICAL_ROLES, true),
                 'permissions' => $r->permissions->pluck('name')->values()->all(),
                 'usersCount' => User::role($r->name)->count(),
             ];
@@ -2244,50 +2283,44 @@ class ParishController extends Controller
     }
 
     /**
-     * API: Create New Role (Add Role Modal)
+     * API: Trigger Automatic Role Synchronization across all accounts (Super Admin only)
+     */
+    public function apiSyncAllRoles()
+    {
+        $caller = Auth::user();
+        if (! $caller || ! $caller->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only Super Admin can trigger system-wide role synchronization.',
+            ], 403);
+        }
+
+        $summary = app(RoleSynchronizationService::class)->reconcileAllAccounts('manual_super_admin_sync');
+
+        return response()->json([
+            'success' => true,
+            'summary' => $summary,
+            'message' => "Synchronized {$summary['total_users']} user accounts ({$summary['updated_count']} updated, {$summary['preserved_count']} preserved) across the 4 primary roles.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Create New Role (Locked to the 4 canonical roles)
      */
     public function apiCreateRole(Request $request)
     {
         if (! $this->checkUserPermission(['manage-roles', 'manage roles'])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthorized: Your role does not possess the permission to create new roles.',
+                'message' => 'Unauthorized: Your role does not possess the permission to manage roles.',
             ], 403);
         }
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:50',
-            'permissions' => 'nullable|array',
-            'permissions.*' => 'string|exists:permissions,name',
-        ]);
-
-        $roleSlug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', $validated['name']), '_'));
-
-        if (Role::where('name', $roleSlug)->where('guard_name', 'web')->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => "A role with the key '{$roleSlug}' already exists.",
-            ], 422);
-        }
-
-        $role = Role::create([
-            'name' => $roleSlug,
-            'guard_name' => 'web',
-        ]);
-
-        if (! empty($validated['permissions'])) {
-            $role->syncPermissions($validated['permissions']);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        ActivityLog::record('CREATE_ROLE', 'Role Matrix', "Created new RBAC role '{$roleSlug}'");
-
         return response()->json([
-            'success' => true,
-            'message' => "Role '{$role->name}' created successfully.",
-            'state' => $this->getParishState(),
-        ]);
+            'success' => false,
+            'message' => 'The parish system strictly maintains four primary roles: Super Admin, Staff, Servant, and Parishioner.',
+        ], 422);
     }
 
     /**
@@ -2309,8 +2342,8 @@ class ParishController extends Controller
             'permissions.*' => 'string|exists:permissions,name',
         ]);
 
-        // Keep super_admin with full access
-        if ($role->name === 'super_admin') {
+        // Keep Super Admin with full access
+        if ($role->name === RoleSynchronizationService::ROLE_SUPER_ADMIN) {
             $allPerms = Permission::all()->pluck('name')->all();
             $role->syncPermissions($allPerms);
         } else {
@@ -2342,18 +2375,18 @@ class ParishController extends Controller
 
         $role = Role::findOrFail($id);
 
-        if (in_array($role->name, ['super_admin', 'admin', 'parishioner'])) {
+        if (in_array($role->name, RoleSynchronizationService::CANONICAL_ROLES, true)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Core system roles (super_admin, admin, parishioner) are protected and cannot be deleted.',
+                'message' => 'All four primary parish roles (Super Admin, Staff, Servant, Parishioner) are protected and cannot be deleted.',
             ], 403);
         }
 
-        // Reassign any users with this role to 'parishioner'
+        // Reassign any users with this role to 'Parishioner'
         $usersWithRole = User::role($role->name)->get();
         foreach ($usersWithRole as $u) {
             $u->update(['role' => 'parishioner']);
-            $u->syncRoles(['parishioner']);
+            $u->syncRoles([RoleSynchronizationService::ROLE_PARISHIONER]);
         }
 
         $roleName = $role->name;
@@ -2422,8 +2455,8 @@ class ParishController extends Controller
             'module' => $validated['module'] ?? 'Custom',
         ]);
 
-        // Automatically assign new permission to super_admin
-        $superRole = Role::where('name', 'super_admin')->first();
+        // Automatically assign new permission to Super Admin
+        $superRole = Role::where('name', RoleSynchronizationService::ROLE_SUPER_ADMIN)->first();
         if ($superRole) {
             $superRole->givePermissionTo($permission);
         }
@@ -2455,27 +2488,35 @@ class ParishController extends Controller
         }
 
         $validated = $request->validate([
-            'role' => 'required|string|exists:roles,name',
+            'role' => 'required|string',
         ]);
+
+        $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']);
+        if (! $canonicalDisplay) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid role. Allowed primary roles are: Super Admin, Staff, Servant, Parishioner.',
+            ], 422);
+        }
 
         $caller = Auth::user();
         if (! $caller) {
             abort(403);
         }
 
-        $oldRole = $user->role;
-        $newRole = $validated['role'];
+        $isCurrentlySuperAdmin = $user->isSuperAdmin();
+        $isTargetSuperAdmin = $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN;
 
-        if (($newRole === 'super_admin' || $newRole === 'Super Admin' || $oldRole === 'super_admin' || $oldRole === 'Super Admin') && ! $caller->isSuperAdmin()) {
+        if (($isTargetSuperAdmin || $isCurrentlySuperAdmin) && ! $caller->isSuperAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized: Only a Super Administrator can assign or revoke the Super Admin role.',
             ], 403);
         }
 
-        // Guard against removing the last super_admin
-        if (($oldRole === 'super_admin' || $oldRole === 'Super Admin') && ! in_array($newRole, ['super_admin', 'Super Admin'])) {
-            $superAdminCount = User::where('role', 'super_admin')->count();
+        // Guard against removing the last Super Admin
+        if ($isCurrentlySuperAdmin && ! $isTargetSuperAdmin) {
+            $superAdminCount = User::role(RoleSynchronizationService::ROLE_SUPER_ADMIN)->count();
             if ($superAdminCount <= 1) {
                 return response()->json([
                     'success' => false,
@@ -2484,49 +2525,39 @@ class ParishController extends Controller
             }
         }
 
-        $roleMap = [
-            'super_admin' => ['super_admin', 'Super Admin'],
-            'Super Admin' => ['super_admin', 'Super Admin'],
-            'admin' => ['admin', 'Admin'],
-            'Admin' => ['admin', 'Admin'],
-            'staff' => ['staff', 'Staff'],
-            'Staff' => ['staff', 'Staff'],
-            'coordinator' => ['coordinator', 'Coordinator'],
-            'Coordinator' => ['coordinator', 'Coordinator'],
-            'parishioner' => ['parishioner', 'User'],
-            'User' => ['parishioner', 'User'],
-        ];
+        $canonicalSlug = RoleSynchronizationService::toSlug($canonicalDisplay);
+        Role::firstOrCreate(['name' => $canonicalDisplay, 'guard_name' => 'web']);
 
-        $rolesToSync = $roleMap[$newRole] ?? [$newRole];
-        $canonicalRole = in_array($newRole, ['Super Admin', 'super_admin']) ? 'super_admin' : strtolower($newRole);
+        $user->update(['role' => $canonicalSlug]);
+        $user->syncRoles([$canonicalDisplay]);
 
-        $user->update(['role' => $canonicalRole]);
-        $user->syncRoles($rolesToSync);
-
-        // If user is promoted to super_admin or admin, ensure Admin model record exists
-        if (in_array($canonicalRole, ['super_admin', 'admin']) && empty($user->admin_id)) {
+        // If user is promoted to Super Admin or Staff, ensure verified Admin office record exists
+        if (in_array($canonicalDisplay, [RoleSynchronizationService::ROLE_SUPER_ADMIN, RoleSynchronizationService::ROLE_STAFF], true) && empty($user->admin_id)) {
             $initials = collect(explode(' ', $user->name))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
             $admin = Admin::create([
                 'id' => 'admin-'.time().'-'.rand(10, 99),
                 'name' => $user->name,
-                'title' => $canonicalRole === 'super_admin' ? 'Co-Super Administrator' : 'Parish Administrator',
-                'role' => $canonicalRole === 'super_admin' ? 'Super Administrator' : 'Parish Staff',
+                'title' => $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN ? 'Co-Super Administrator' : 'Parish Office Staff',
+                'role' => $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN ? 'Super Admin' : 'Staff',
                 'username' => '@'.strtolower(explode('@', $user->email)[0]),
                 'email' => $user->email,
                 'pin' => $user->pin ?: '1917',
                 'initials' => strtoupper($initials ?: 'PA'),
-                'avatar_color' => $canonicalRole === 'super_admin' ? 'bg-amber-600' : 'bg-indigo-600',
+                'avatar_color' => $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN ? 'bg-amber-600' : 'bg-indigo-600',
             ]);
             $user->update(['admin_id' => $admin->id]);
+        } elseif (in_array($canonicalDisplay, [RoleSynchronizationService::ROLE_SERVANT, RoleSynchronizationService::ROLE_PARISHIONER], true) && ! empty($user->admin_id)) {
+            // If Super Admin explicitly reassigns a Staff member to Servant/Parishioner, clear their admin_id link
+            $user->update(['admin_id' => null]);
         }
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        ActivityLog::record('ASSIGN_USER_ROLE', 'User Access Control', "Assigned role '{$newRole}' to user {$user->name}");
+        ActivityLog::record('ASSIGN_USER_ROLE', 'User Access Control', "Assigned role '{$canonicalDisplay}' to user {$user->name}");
 
         return response()->json([
             'success' => true,
-            'message' => "Role for {$user->name} updated to '{$newRole}'.",
+            'message' => "Role for {$user->name} updated to '{$canonicalDisplay}'.",
             'state' => $this->getParishState(),
         ]);
     }
@@ -2546,13 +2577,16 @@ class ParishController extends Controller
         $validated = $request->validate([
             'name' => 'required|string',
             'email' => 'required|email|unique:users,email',
-            'role' => 'required|string|in:super_admin,admin',
+            'role' => 'required|string|in:super_admin,Super Admin,staff,Staff,admin',
             'pin' => 'required|string|digits:4',
             'title' => 'nullable|string',
         ]);
 
+        $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']) ?? RoleSynchronizationService::ROLE_STAFF;
+        $isSuperTarget = $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN;
+
         $caller = Auth::user();
-        if ($validated['role'] === 'super_admin' && (! $caller || ! $caller->isSuperAdmin())) {
+        if ($isSuperTarget && (! $caller || ! $caller->isSuperAdmin())) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized: Only an existing Super Administrator can create another Super Admin.',
@@ -2561,37 +2595,38 @@ class ParishController extends Controller
 
         $initials = collect(explode(' ', $validated['name']))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
         $username = '@'.strtolower(explode('@', $validated['email'])[0]);
-        $defaultTitle = $validated['role'] === 'super_admin' ? 'Super Administrator' : 'Parish Administrator';
+        $defaultTitle = $isSuperTarget ? 'Super Administrator' : 'Parish Office Staff';
 
         $admin = Admin::create([
             'id' => 'admin-'.time().'-'.rand(10, 99),
             'name' => $validated['name'],
             'title' => $validated['title'] ?: $defaultTitle,
-            'role' => $validated['role'] === 'super_admin' ? 'Parish Administrator' : 'Parish Staff',
+            'role' => $isSuperTarget ? 'Super Admin' : 'Staff',
             'username' => $username,
             'email' => $validated['email'],
             'pin' => $validated['pin'],
             'initials' => strtoupper($initials ?: 'PA'),
-            'avatar_color' => $validated['role'] === 'super_admin' ? 'bg-amber-600' : 'bg-indigo-600',
+            'avatar_color' => $isSuperTarget ? 'bg-amber-600' : 'bg-indigo-600',
         ]);
 
+        Role::firstOrCreate(['name' => $canonicalDisplay, 'guard_name' => 'web']);
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['pin']),
             'pin' => $validated['pin'],
-            'role' => $validated['role'],
+            'role' => RoleSynchronizationService::toSlug($canonicalDisplay),
             'admin_id' => $admin->id,
         ]);
-        $user->syncRoles([$validated['role']]);
+        $user->syncRoles([$canonicalDisplay]);
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        ActivityLog::record('CREATE_ADMIN', 'User Access Control', "Created new administrator account for {$user->name} ({$validated['role']})");
+        ActivityLog::record('CREATE_ADMIN', 'User Access Control', "Created new {$canonicalDisplay} account for {$user->name}");
 
         return response()->json([
             'success' => true,
-            'message' => "{$validated['name']} registered as ".($validated['role'] === 'super_admin' ? 'Super Admin' : 'Admin').'.',
+            'message' => "{$validated['name']} registered as {$canonicalDisplay}.",
             'state' => $this->getParishState(),
         ]);
     }

@@ -29,25 +29,25 @@ class SecurityAuthorizationTest extends TestCase
             'role' => 'super_admin',
             'status' => 'active',
         ]);
-        $this->superAdmin->assignRole(['Super Admin', 'super_admin']);
+        $this->superAdmin->assignRole('Super Admin');
 
         $this->admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'staff',
             'status' => 'active',
         ]);
-        $this->admin->assignRole(['Admin', 'admin']);
+        $this->admin->assignRole('Staff');
 
         $this->staff = User::factory()->create([
             'role' => 'staff',
             'status' => 'active',
         ]);
-        $this->staff->assignRole(['Staff', 'staff']);
+        $this->staff->assignRole('Staff');
 
         $this->normalUser = User::factory()->create([
             'role' => 'parishioner',
             'status' => 'active',
         ]);
-        $this->normalUser->assignRole(['User', 'parishioner']);
+        $this->normalUser->assignRole('Parishioner');
     }
 
     public function test_guest_cannot_access_super_admin_dashboard_and_is_redirected()
@@ -112,7 +112,7 @@ class SecurityAuthorizationTest extends TestCase
 
     public function test_admin_can_access_admin_dashboard()
     {
-        $response = $this->actingAs($this->admin)->get('/admin/dashboard');
+        $response = $this->actingAs($this->superAdmin)->get('/admin/dashboard');
         $response->assertOk();
     }
 
@@ -170,12 +170,12 @@ class SecurityAuthorizationTest extends TestCase
     public function test_suspended_user_is_blocked_and_session_invalidated()
     {
         $suspendedUser = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'staff',
             'status' => 'suspended',
         ]);
-        $suspendedUser->assignRole(['Admin', 'admin']);
+        $suspendedUser->assignRole('Staff');
 
-        $response = $this->actingAs($suspendedUser)->get('/admin/dashboard');
+        $response = $this->actingAs($suspendedUser)->get('/staff/dashboard');
         $response->assertForbidden();
         $this->assertGuest();
     }
@@ -186,7 +186,7 @@ class SecurityAuthorizationTest extends TestCase
             'role' => 'super_admin',
             'status' => 'banned',
         ]);
-        $bannedUser->assignRole(['Super Admin', 'super_admin']);
+        $bannedUser->assignRole('Super Admin');
 
         $response = $this->actingAs($bannedUser)->get('/super-admin/dashboard');
         $response->assertForbidden();
@@ -199,7 +199,7 @@ class SecurityAuthorizationTest extends TestCase
             'role' => 'staff',
             'status' => 'inactive',
         ]);
-        $inactiveUser->assignRole(['Staff', 'staff']);
+        $inactiveUser->assignRole('Staff');
 
         $response = $this->actingAs($inactiveUser)->get('/staff/dashboard');
         $response->assertForbidden();
@@ -252,17 +252,19 @@ class SecurityAuthorizationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('parish/admin-dashboard')->where('dashboardRole', 'super_admin'));
 
-        // Admin gets admin dashboard role
-        $this->actingAs($this->admin)
-            ->get('/dashboard')
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page->component('parish/admin-dashboard')->where('dashboardRole', 'admin'));
-
         // Staff gets staff dashboard role
         $this->actingAs($this->staff)
             ->get('/dashboard')
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('parish/admin-dashboard')->where('dashboardRole', 'staff'));
+
+        // Servant gets servant dashboard role
+        $servant = User::factory()->create(['role' => 'servant', 'status' => 'active']);
+        $servant->assignRole('Servant');
+        $this->actingAs($servant)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('parish/admin-dashboard')->where('dashboardRole', 'servant'));
 
         // Parishioner gets parishioner dashboard role
         $this->actingAs($this->normalUser)
@@ -335,9 +337,10 @@ class SecurityAuthorizationTest extends TestCase
             'zone' => 'Zone 1',
             'ministry' => 'Altar Server',
         ]);
+        // Registered with active ministry 'Altar Server' -> automatically assigned Servant role
         $this->assertDatabaseHas('users', [
             'email' => 'maria.santos@gmail.com',
-            'role' => 'parishioner',
+            'role' => 'servant',
         ]);
     }
 

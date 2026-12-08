@@ -83,30 +83,52 @@ class User extends Authenticatable implements PasskeyUser
     public function isSuperAdmin(): bool
     {
         return $this->role === 'super_admin'
-            || $this->hasRole(['super_admin', 'Super Admin']);
+            || $this->hasRole('Super Admin');
     }
 
     public function isAdmin(): bool
     {
-        return $this->role === 'admin'
-            || $this->role === 'parish_priest'
-            || $this->hasRole(['admin', 'Admin', 'parish_priest', 'Parish Priest'])
-            || $this->isSuperAdmin();
+        return $this->isSuperAdmin();
     }
 
     public function isStaff(): bool
     {
         return $this->role === 'staff'
-            || $this->role === 'coordinator'
-            || $this->hasRole(['staff', 'Staff', 'coordinator', 'Coordinator'])
-            || $this->isAdmin();
+            || $this->hasRole('Staff')
+            || $this->isSuperAdmin();
+    }
+
+    public function isServant(): bool
+    {
+        return ! $this->isStaff()
+            && ($this->role === 'servant' || $this->hasRole('Servant'));
     }
 
     public function isParishioner(): bool
     {
-        return $this->role === 'parishioner'
-            || $this->role === 'ministry_member'
-            || $this->hasRole(['parishioner', 'User', 'ministry_member', 'Ministry Member']);
+        return ! $this->isStaff()
+            && ! $this->isServant()
+            && ($this->role === 'parishioner' || $this->hasRole('Parishioner'));
+    }
+
+    public function isMemberPortalUser(): bool
+    {
+        return $this->isServant() || $this->isParishioner();
+    }
+
+    public function displayRoleName(): string
+    {
+        if ($this->isSuperAdmin()) {
+            return 'Super Admin';
+        }
+        if ($this->isStaff()) {
+            return 'Staff';
+        }
+        if ($this->isServant()) {
+            return 'Servant';
+        }
+
+        return 'Parishioner';
     }
 
     public function parishioner()

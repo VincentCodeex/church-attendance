@@ -305,10 +305,20 @@ export async function apiUpdateUserRole(userId: string, role: string): Promise<{
     return data;
 }
 
+export async function apiSyncAllRoles(): Promise<{ success: boolean; message: string; state: ParishState; summary?: any }> {
+    const res = await fetch('/api/parish/roles/sync-all', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to synchronize roles');
+    return data;
+}
+
 export async function apiCreateRbacAdmin(data: {
     name: string;
     email: string;
-    role: 'super_admin' | 'admin';
+    role: 'super_admin' | 'staff' | 'admin';
     pin: string;
     title?: string;
 }): Promise<{ success: boolean; message: string; state: ParishState }> {

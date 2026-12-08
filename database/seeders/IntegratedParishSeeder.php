@@ -5,10 +5,10 @@ namespace Database\Seeders;
 use App\Models\AppointmentType;
 use App\Models\Ministry;
 use App\Models\Parishioner;
+use App\Services\RoleSynchronizationService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class IntegratedParishSeeder extends Seeder
@@ -37,82 +37,15 @@ class IntegratedParishSeeder extends Seeder
             ['name' => 'view-analytics', 'category' => 'Analytics', 'module' => 'Parish Reports & Analytics'],
         ];
 
-        $createdPermNames = [];
         foreach ($newPermissions as $item) {
             Permission::updateOrCreate(
                 ['name' => $item['name'], 'guard_name' => 'web'],
                 ['category' => $item['category'], 'module' => $item['module']]
             );
-            $createdPermNames[] = $item['name'];
         }
 
-        // Ensure proposed roles exist cleanly alongside existing roles
-        $parishPriestRole = Role::firstOrCreate(['name' => 'parish_priest', 'guard_name' => 'web']);
-        $parishPriestTitle = Role::firstOrCreate(['name' => 'Parish Priest', 'guard_name' => 'web']);
-        $ministryMemberRole = Role::firstOrCreate(['name' => 'ministry_member', 'guard_name' => 'web']);
-        $ministryMemberTitle = Role::firstOrCreate(['name' => 'Ministry Member', 'guard_name' => 'web']);
-
-        // Grant all new permissions to super_admin, admin, and parish_priest
-        foreach (['super_admin', 'Super Admin', 'admin', 'Admin', 'parish_priest', 'Parish Priest'] as $rName) {
-            if ($role = Role::where('name', $rName)->where('guard_name', 'web')->first()) {
-                $role->givePermissionTo($createdPermNames);
-            }
-        }
-
-        // Ensure parish_priest also gets core dashboard & view permissions
-        foreach ([$parishPriestRole, $parishPriestTitle] as $role) {
-            foreach (['view-dashboard', 'view admin dashboard', 'view-parishioners-database', 'view-mass-schedules', 'view-pastoral-reports', 'export-reports', 'view notifications'] as $pName) {
-                if (Permission::where('name', $pName)->where('guard_name', 'web')->exists()) {
-                    $role->givePermissionTo($pName);
-                }
-            }
-        }
-
-        // Staff permissions
-        foreach (['staff', 'Staff'] as $rName) {
-            if ($role = Role::where('name', $rName)->where('guard_name', 'web')->first()) {
-                $role->givePermissionTo([
-                    'view-households', 'manage-households',
-                    'view-announcements', 'manage-announcements',
-                    'view-appointments', 'manage-appointments',
-                    'view-events', 'manage-events',
-                    'view-ministries', 'view-analytics',
-                ]);
-            }
-        }
-
-        // Coordinator permissions
-        foreach (['coordinator', 'Coordinator'] as $rName) {
-            if ($role = Role::where('name', $rName)->where('guard_name', 'web')->first()) {
-                $role->givePermissionTo([
-                    'view-households',
-                    'view-announcements',
-                    'view-appointments',
-                    'view-events',
-                    'view-ministries', 'manage-ministries',
-                    'view-analytics',
-                ]);
-            }
-        }
-
-        // Parishioner & Ministry Member self-service permissions
-        foreach (['parishioner', 'User', 'ministry_member', 'Ministry Member'] as $rName) {
-            if ($role = Role::where('name', $rName)->where('guard_name', 'web')->first()) {
-                $role->givePermissionTo([
-                    'view-announcements',
-                    'view-appointments',
-                    'request-appointments',
-                    'view-events',
-                ]);
-                if (in_array($rName, ['ministry_member', 'Ministry Member'], true)) {
-                    foreach (['view-dashboard', 'view user dashboard', 'view-mass-schedules', 'view-ministries'] as $pName) {
-                        if (Permission::where('name', $pName)->where('guard_name', 'web')->exists()) {
-                            $role->givePermissionTo($pName);
-                        }
-                    }
-                }
-            }
-        }
+        // Consolidate to the exact 4 canonical roles (Super Admin, Staff, Servant, Parishioner)
+        app(RoleSynchronizationService::class)->ensureFourCanonicalRoles();
 
         // 2. Seed Core Parish Ministries (preserving existing 5 core + liturgical ministries)
         $ministries = [
@@ -245,6 +178,9 @@ class IntegratedParishSeeder extends Seeder
                 array_merge($type, ['is_active' => true])
             );
         }
+
+        // 4. Automatically synchronize all existing user accounts into the 4 canonical roles
+        app(RoleSynchronizationService::class)->reconcileAllAccounts('integrated_seeder');
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }

@@ -35,7 +35,7 @@ class ParishionerEmailVerificationTest extends TestCase
                 'role' => 'super_admin',
                 'status' => 'active',
             ]);
-        $this->superAdmin->assignRole('super_admin');
+        $this->superAdmin->syncRoles(['Super Admin']);
 
         $this->regularUser = User::factory()->create([
             'name' => 'Ordinary Parish Member',
@@ -43,7 +43,7 @@ class ParishionerEmailVerificationTest extends TestCase
             'role' => 'parishioner',
             'status' => 'active',
         ]);
-        $this->regularUser->assignRole('parishioner');
+        $this->regularUser->syncRoles(['Parishioner']);
     }
 
     protected function createParishioner(array $attributes = []): Parishioner
@@ -638,7 +638,7 @@ class ParishionerEmailVerificationTest extends TestCase
             'status' => 'active',
             'email_verified_at' => null,
         ]);
-        $parishionerUser->assignRole('parishioner');
+        $parishionerUser->syncRoles(['Parishioner']);
 
         // Confirm state endpoint does NOT leak the 6-digit code to parishioners
         $stateRes = $this->actingAs($parishionerUser)->getJson('/api/parish/state');
@@ -692,7 +692,7 @@ class ParishionerEmailVerificationTest extends TestCase
             'status' => 'active',
             'email_verified_at' => null,
         ]);
-        $parishionerUser->assignRole('parishioner');
+        $parishionerUser->syncRoles(['Parishioner']);
 
         $response = $this->actingAs($parishionerUser)
             ->postJson('/api/parish/my-email/resend-verification');

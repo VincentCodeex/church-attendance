@@ -7,10 +7,10 @@ use App\Models\Admin;
 use App\Models\Notification;
 use App\Models\Parishioner;
 use App\Models\User;
+use App\Services\RoleSynchronizationService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class RbacPermissionSeeder extends Seeder
@@ -100,140 +100,33 @@ class RbacPermissionSeeder extends Seeder
             ['name' => 'manage permissions', 'category' => 'Administration', 'module' => 'Permissions Matrix'],
             ['name' => 'manage settings', 'category' => 'Settings', 'module' => 'System Settings'],
             ['name' => 'view notifications', 'category' => 'Notifications', 'module' => 'Notification Center'],
+
+            // Integrated Parish Management Module Permissions
+            ['name' => 'view-households', 'category' => 'Households', 'module' => 'Household Management'],
+            ['name' => 'manage-households', 'category' => 'Households', 'module' => 'Household Management'],
+            ['name' => 'view-announcements', 'category' => 'Announcements', 'module' => 'Announcement Center'],
+            ['name' => 'manage-announcements', 'category' => 'Announcements', 'module' => 'Announcement Center'],
+            ['name' => 'view-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
+            ['name' => 'request-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
+            ['name' => 'manage-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
+            ['name' => 'view-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
+            ['name' => 'manage-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
+            ['name' => 'view-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
+            ['name' => 'manage-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
+            ['name' => 'view-analytics', 'category' => 'Analytics', 'module' => 'Parish Reports & Analytics'],
         ];
 
         // Seed / Update Permissions in database
-        $allPermissions = [];
         foreach ($permissionsData as $item) {
-            $perm = Permission::updateOrCreate(
+            Permission::updateOrCreate(
                 ['name' => $item['name'], 'guard_name' => 'web'],
                 ['category' => $item['category'], 'module' => $item['module']]
             );
-            $allPermissions[] = $perm;
         }
 
-        // Roles (Both slug and title-cased aliases for maximum compatibility)
-        $superAdminRole = Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
-        $superAdminTitleRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
-
-        $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-        $adminTitleRole = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
-
-        $coordinatorRole = Role::firstOrCreate(['name' => 'coordinator', 'guard_name' => 'web']);
-        $coordinatorTitleRole = Role::firstOrCreate(['name' => 'Coordinator', 'guard_name' => 'web']);
-
-        $staffRole = Role::firstOrCreate(['name' => 'staff', 'guard_name' => 'web']);
-        $staffTitleRole = Role::firstOrCreate(['name' => 'Staff', 'guard_name' => 'web']);
-
-        $parishionerRole = Role::firstOrCreate(['name' => 'parishioner', 'guard_name' => 'web']);
-        $userTitleRole = Role::firstOrCreate(['name' => 'User', 'guard_name' => 'web']);
-
-        // 1. Assign ALL permissions to super_admin and Super Admin
-        $superAdminRole->syncPermissions($allPermissions);
-        $superAdminTitleRole->syncPermissions($allPermissions);
-
-        // 2. Assign Parish Administrator permissions
-        $adminPermissions = [
-            'view-dashboard',
-            'view admin dashboard',
-            'manage-liturgical-season',
-            'access-kiosk-checkin',
-            'record-kiosk-attendance',
-            'record-manual-attendance',
-            'delete-attendance',
-            'view-mass-schedules',
-            'create-mass',
-            'edit-mass',
-            'assign-ministry-slots',
-            'complete-mass',
-            'reopen-mass',
-            'delete-mass',
-            'view-parishioners-database',
-            'create-parishioner',
-            'edit-parishioner',
-            'delete-parishioner',
-            'print-parishioner-pass',
-            'view-pastoral-reports',
-            'export-reports',
-            'view members',
-            'create members',
-            'edit members',
-            'delete members',
-            'archive members',
-            'restore members',
-            'view attendance',
-            'create attendance',
-            'edit attendance',
-            'delete attendance',
-            'mark absent excused',
-            'record kiosk attendance',
-            'manage mass schedules',
-            'view mass schedules',
-            'assign ministry slots',
-            'complete mass',
-            'view reports',
-            'export reports',
-            'view activity logs',
-            'manage settings',
-            'view notifications',
-        ];
-        $adminRole->syncPermissions($adminPermissions);
-        $adminTitleRole->syncPermissions($adminPermissions);
-
-        // 3. Assign PPC Coordinator permissions
-        $coordinatorPermissions = [
-            'view-dashboard',
-            'view staff dashboard',
-            'view-mass-schedules',
-            'view-parishioners-database',
-            'view-pastoral-reports',
-            'export-reports',
-            'view members',
-            'create members',
-            'edit members',
-            'archive members',
-            'view attendance',
-            'create attendance',
-            'edit attendance',
-            'mark absent excused',
-            'view mass schedules',
-            'assign ministry slots',
-            'complete mass',
-            'view reports',
-            'export reports',
-            'view activity logs',
-            'view notifications',
-        ];
-        $coordinatorRole->syncPermissions($coordinatorPermissions);
-        $coordinatorTitleRole->syncPermissions($coordinatorPermissions);
-
-        // 4. Assign Sanctuary Staff permissions
-        $staffPermissions = [
-            'view-dashboard',
-            'view staff dashboard',
-            'access-kiosk-checkin',
-            'view-mass-schedules',
-            'view members',
-            'view attendance',
-            'create attendance',
-            'record kiosk attendance',
-            'record-kiosk-attendance',
-            'view mass schedules',
-            'view notifications',
-        ];
-        $staffRole->syncPermissions($staffPermissions);
-        $staffTitleRole->syncPermissions($staffPermissions);
-
-        // 5. Assign default parishioner permissions (read-only sanctuary presence & assigned duties)
-        $parishionerPermissions = [
-            'view-dashboard',
-            'view user dashboard',
-            'access-kiosk-checkin',
-            'view-mass-schedules',
-            'view mass schedules',
-        ];
-        $parishionerRole->syncPermissions($parishionerPermissions);
-        $userTitleRole->syncPermissions($parishionerPermissions);
+        // Enforce EXACTLY the four canonical primary roles: Super Admin, Staff, Servant, Parishioner
+        $roleSync = app(RoleSynchronizationService::class);
+        $roleSync->ensureFourCanonicalRoles();
 
         // --- SEED AUTH USERS ---
 
@@ -250,23 +143,23 @@ class RbacPermissionSeeder extends Seeder
                 'admin_id' => $frLarryAdmin ? $frLarryAdmin->id : 'admin-1',
             ]
         );
-        $frLarryUser->syncRoles(['super_admin', 'Super Admin']);
+        $frLarryUser->syncRoles([RoleSynchronizationService::ROLE_SUPER_ADMIN]);
 
-        // 2. PPC Coordinator: Maria Santos
+        // 2. Parish Office Staff (PPC Coordinator): Maria Santos
         $coordinatorUser = User::updateOrCreate(
             ['email' => 'coordinator@fatimaparish.ph'],
             [
                 'name' => 'Maria Santos (PPC Coordinator)',
                 'password' => Hash::make('2026'),
                 'pin' => '2026',
-                'role' => 'coordinator',
+                'role' => 'staff',
                 'status' => 'active',
                 'admin_id' => 'admin-2',
             ]
         );
-        $coordinatorUser->syncRoles(['coordinator', 'Coordinator']);
+        $coordinatorUser->syncRoles([RoleSynchronizationService::ROLE_STAFF]);
 
-        // Ensure Admin record for Coordinator exists if needed
+        // Ensure Admin record for Coordinator exists
         Admin::updateOrCreate(
             ['id' => 'admin-2'],
             [
@@ -276,12 +169,12 @@ class RbacPermissionSeeder extends Seeder
                 'email' => 'coordinator@fatimaparish.ph',
                 'pin' => '2026',
                 'initials' => 'MS',
-                'role' => 'Coordinator',
+                'role' => 'Staff',
                 'avatar_color' => 'bg-emerald-600',
             ]
         );
 
-        // 3. Staff: Bro. Juan Bautista
+        // 3. Parish Office Staff: Bro. Juan Bautista
         $staffUser = User::updateOrCreate(
             ['email' => 'staff@fatimaparish.ph'],
             [
@@ -293,7 +186,7 @@ class RbacPermissionSeeder extends Seeder
                 'admin_id' => 'admin-3',
             ]
         );
-        $staffUser->syncRoles(['staff', 'Staff']);
+        $staffUser->syncRoles([RoleSynchronizationService::ROLE_STAFF]);
 
         Admin::updateOrCreate(
             ['id' => 'admin-3'],
@@ -309,7 +202,7 @@ class RbacPermissionSeeder extends Seeder
             ]
         );
 
-        // 4. Parishioners
+        // 4. Parishioners (automatically classified as Servant if active in ministry, otherwise Parishioner)
         $parishioners = Parishioner::all();
         foreach ($parishioners as $p) {
             $email = ! empty($p->email) ? $p->email : strtolower(str_replace(' ', '', $p->name)).'@parish.ph';
@@ -326,10 +219,10 @@ class RbacPermissionSeeder extends Seeder
                     'parishioner_id' => $p->id,
                 ]
             );
-            $pUser->syncRoles(['parishioner', 'User']);
+            $roleSync->syncUserRole($pUser, 'rbac_seeder');
         }
 
-        // 5. Test User
+        // 5. Test User (general parishioner without ministry)
         $testUser = User::updateOrCreate(
             ['email' => 'test@example.com'],
             [
@@ -341,7 +234,7 @@ class RbacPermissionSeeder extends Seeder
                 'parishioner_id' => null,
             ]
         );
-        $testUser->syncRoles(['parishioner', 'User']);
+        $testUser->syncRoles([RoleSynchronizationService::ROLE_PARISHIONER]);
 
         // 6. Seed initial audit activity logs if empty
         if (ActivityLog::count() === 0) {

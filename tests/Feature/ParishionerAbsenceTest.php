@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AttendanceRecord;
 use App\Models\MassCelebration;
+use App\Models\MassMinistrySlot;
+use App\Models\MassSlotAssignment;
 use App\Models\Parishioner;
 use App\Models\User;
 use Database\Seeders\RbacPermissionSeeder;
@@ -15,8 +17,11 @@ class ParishionerAbsenceTest extends TestCase
     use RefreshDatabase;
 
     protected User $adminUser;
+
     protected User $parishionerUser;
+
     protected Parishioner $parishioner;
+
     protected MassCelebration $mass;
 
     protected function setUp(): void
@@ -26,10 +31,10 @@ class ParishionerAbsenceTest extends TestCase
         $this->seed(RbacPermissionSeeder::class);
 
         $this->adminUser = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'staff',
             'status' => 'active',
         ]);
-        $this->adminUser->assignRole(['Admin', 'admin']);
+        $this->adminUser->assignRole('Staff');
 
         $this->parishioner = Parishioner::create([
             'id' => 'par-test-101',
@@ -47,11 +52,11 @@ class ParishionerAbsenceTest extends TestCase
         $this->parishionerUser = User::factory()->create([
             'name' => 'Vincent Dela Cruz',
             'email' => 'vincent@example.com',
-            'role' => 'parishioner',
+            'role' => 'servant',
             'status' => 'active',
             'parishioner_id' => $this->parishioner->id,
         ]);
-        $this->parishionerUser->assignRole(['User', 'parishioner']);
+        $this->parishionerUser->assignRole('Servant');
 
         $this->mass = MassCelebration::create([
             'id' => 'mass-test-101',
@@ -65,13 +70,13 @@ class ParishionerAbsenceTest extends TestCase
             'is_completed' => false,
         ]);
 
-        $slot = \App\Models\MassMinistrySlot::create([
+        $slot = MassMinistrySlot::create([
             'mass_id' => $this->mass->id,
             'ministry' => 'Altar Server',
             'required_count' => 2,
         ]);
 
-        \App\Models\MassSlotAssignment::create([
+        MassSlotAssignment::create([
             'mass_ministry_slot_id' => $slot->id,
             'parishioner_id' => $this->parishioner->id,
         ]);

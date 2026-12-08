@@ -12,7 +12,7 @@ class MassCelebrationPolicy
      */
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->hasRole(['super_admin', 'Super Admin']) || $user->role === 'super_admin') {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 
@@ -42,7 +42,7 @@ class MassCelebrationPolicy
     {
         return $user->can('create-mass')
             || $user->can('manage mass schedules')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isStaff();
     }
 
     /**
@@ -52,7 +52,7 @@ class MassCelebrationPolicy
     {
         return $user->can('edit-mass')
             || $user->can('manage mass schedules')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isStaff();
     }
 
     /**
@@ -62,7 +62,7 @@ class MassCelebrationPolicy
     {
         return $user->can('delete-mass')
             || $user->can('manage mass schedules')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isSuperAdmin();
     }
 
     /**
@@ -72,7 +72,7 @@ class MassCelebrationPolicy
     {
         return $user->can('assign-ministry-slots')
             || $user->can('assign ministry slots')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -82,7 +82,7 @@ class MassCelebrationPolicy
     {
         return $user->can('complete-mass')
             || $user->can('complete mass')
-            || $user->hasRole(['admin', 'Admin', 'coordinator', 'Coordinator']);
+            || $user->isStaff();
     }
 
     /**
@@ -92,6 +92,6 @@ class MassCelebrationPolicy
     {
         return $user->can('reopen-mass')
             || $user->can('manage mass schedules')
-            || $user->hasRole(['admin', 'Admin']);
+            || $user->isSuperAdmin();
     }
 }

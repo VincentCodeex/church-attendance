@@ -51,7 +51,7 @@ class AutomationSystemTest extends TestCase
         Permission::findOrCreate('view-automation', 'web');
         Permission::findOrCreate('manage-automation', 'web');
 
-        $superAdminRole = Role::findByName('super_admin', 'web');
+        $superAdminRole = Role::findByName('Super Admin', 'web');
         $superAdminRole->givePermissionTo(['view-automation', 'manage-automation']);
 
         // Fetch or create Super Admin User
@@ -62,7 +62,7 @@ class AutomationSystemTest extends TestCase
                 'role' => 'super_admin',
                 'status' => 'active',
             ]);
-        $this->superAdmin->assignRole('super_admin');
+        $this->superAdmin->syncRoles(['Super Admin']);
 
         // Create Regular Non-Admin User
         $this->regularUser = User::factory()->create([
@@ -71,7 +71,7 @@ class AutomationSystemTest extends TestCase
             'role' => 'parishioner',
             'status' => 'active',
         ]);
-        $this->regularUser->assignRole('parishioner');
+        $this->regularUser->syncRoles(['Parishioner']);
 
         // Seed test parishioner
         $this->parishioner = Parishioner::create([

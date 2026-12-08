@@ -150,8 +150,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     const [assignedDutyTab, setAssignedDutyTab] = useState<'upcoming' | 'history' | 'all'>('upcoming');
     const [isSubmittingAbsence, setIsSubmittingAbsence] = useState(false);
 
-    // Active Authenticated User & RBAC Permissions
-    const activeUser = serverAuthUser || state.currentUser;
+    // Active Authenticated User & RBAC Permissions (prefer live refreshed state so role sync updates immediately)
+    const activeUser = state.currentUser || serverAuthUser;
 
     // Session validation: If no authenticated session is present, redirect to login
     useEffect(() => {
@@ -283,31 +283,34 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         );
     }
 
-    const effectiveRole = dashboardRole || activeUser.role;
+    const effectiveRole = state.currentUser?.role || dashboardRole || activeUser.role;
     const isSuperAdmin =
         activeUser.role === 'super_admin' ||
         activeUser.role === 'Super Admin' ||
-        activeUser.roles?.includes('super_admin') ||
         activeUser.roles?.includes('Super Admin') ||
         Boolean(activeUser.isSuperAdmin);
-    const isAdmin =
-        isSuperAdmin ||
-        activeUser.role === 'admin' ||
-        activeUser.role === 'parish_priest' ||
-        activeUser.roles?.includes('admin') ||
-        activeUser.roles?.includes('parish_priest');
+    const isAdmin = isSuperAdmin;
     const isStaff =
-        isAdmin ||
+        isSuperAdmin ||
         activeUser.role === 'staff' ||
-        activeUser.role === 'coordinator' ||
-        activeUser.roles?.includes('staff') ||
-        activeUser.roles?.includes('coordinator');
-    const isParishioner =
+        activeUser.role === 'Staff' ||
+        activeUser.roles?.includes('Staff');
+    const isServant =
         !isStaff &&
-        (effectiveRole === 'parishioner' ||
-            activeUser.role === 'parishioner' ||
-            activeUser.role === 'ministry_member' ||
-            activeUser.roles?.includes('ministry_member'));
+        (effectiveRole === 'servant' ||
+            activeUser.role === 'servant' ||
+            activeUser.roles?.includes('Servant'));
+    const isParishionerOnly =
+        !isStaff &&
+        !isServant;
+    const isParishioner = isServant || isParishionerOnly;
+    const displayRoleLabel = isSuperAdmin
+        ? 'Super Admin'
+        : isStaff
+        ? 'Staff'
+        : isServant
+        ? 'Servant'
+        : 'Parishioner';
     const userPermissions = activeUser.permissions || [];
 
     const hasPerm = (required: string[]) => {
@@ -331,7 +334,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
     // Integrated Parish Management Module Permissions
     const canAccessAnnouncements = isStaff || isParishioner || hasPerm(['view-announcements', 'manage-announcements']);
-    const canManageAnnouncements = isAdmin || hasPerm(['manage-announcements']);
+    const canManageAnnouncements = isStaff || hasPerm(['manage-announcements']);
     const canAccessAppointments = isStaff || isParishioner || hasPerm(['view-appointments', 'request-appointments', 'manage-appointments']);
     const canManageAppointments = isStaff || hasPerm(['manage-appointments']);
     const canAccessEvents = isStaff || isParishioner || hasPerm(['view-events', 'manage-events']);
@@ -1259,7 +1262,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     {activeUser.name.split(' ')[0]}
                                 </div>
                                 <div className="text-[9px] text-amber-300 font-semibold leading-none uppercase">
-                                    {activeUser.role}
+                                    {displayRoleLabel}
                                 </div>
                             </div>
                         </div>
@@ -2045,7 +2048,13 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                         <div>
                                             <div className="flex items-center gap-2 flex-wrap">
                                                 <span className="rounded-md bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                                                    {isSuperAdmin ? 'Super Admin Command' : isParishioner ? 'Parishioner Sanctuary Portal' : 'Parish Leadership Portal'}
+                                                    {isSuperAdmin
+                                                        ? 'Super Admin Command'
+                                                        : isStaff
+                                                        ? 'Parish Office Staff Portal'
+                                                        : isServant
+                                                        ? 'Ministry Servant Portal'
+                                                        : 'Parishioner Self-Service Portal'}
                                                 </span>
                                                 <span className="text-xs text-slate-400">&bull; Diocese of Digos</span>
                                                 {isParishioner && linkedParishioner && (

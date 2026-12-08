@@ -62,7 +62,14 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
         try {
             const res = await apiLogin(queryId, queryPin);
             setProgress(100);
-            const roleLabel = res.user.role === 'super_admin' ? 'Super Admin' : res.user.role === 'admin' ? 'Administrator' : 'Parishioner';
+            const roleLabel =
+                res.user.role === 'super_admin'
+                    ? 'Super Admin'
+                    : res.user.role === 'staff'
+                    ? 'Staff'
+                    : res.user.role === 'servant'
+                    ? 'Servant'
+                    : 'Parishioner';
             setLoadingText(`Authenticated as ${roleLabel} • Welcome, ${res.user.name}`);
 
             if (res.state) {

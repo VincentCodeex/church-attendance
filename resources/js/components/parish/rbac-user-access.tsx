@@ -13,9 +13,10 @@ import {
     AlertCircle,
     Check,
     X,
+    RefreshCw,
 } from 'lucide-react';
 import { RbacUser, ParishRole } from '@/types/parish';
-import { apiUpdateUserRole, apiCreateRbacAdmin } from '@/lib/parish-api';
+import { apiUpdateUserRole, apiCreateRbacAdmin, apiSyncAllRoles } from '@/lib/parish-api';
 import { ParishState } from '@/lib/parish-store';
 
 interface RbacUserAccessProps {
@@ -35,21 +36,45 @@ export function RbacUserAccess({
     const [roleFilter, setRoleFilter] = useState<string>('all');
     const [showAddAdminModal, setShowAddAdminModal] = useState(false);
 
-    // Add Admin Form
+    // Add Staff / Super Admin Form
     const [newAdminName, setNewAdminName] = useState('');
     const [newAdminEmail, setNewAdminEmail] = useState('');
-    const [newAdminRole, setNewAdminRole] = useState<'super_admin' | 'admin'>('admin');
+    const [newAdminRole, setNewAdminRole] = useState<'super_admin' | 'staff'>('staff');
     const [newAdminPin, setNewAdminPin] = useState('');
     const [newAdminTitle, setNewAdminTitle] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isSyncingRoles, setIsSyncingRoles] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
 
-    // Summary counts
-    const totalUsers = users.length;
+    const formatRoleDisplay = (slug: string) => {
+        if (slug === 'super_admin' || slug === 'Super Admin') return 'Super Admin';
+        if (slug === 'staff' || slug === 'Staff') return 'Staff';
+        if (slug === 'servant' || slug === 'Servant') return 'Servant';
+        return 'Parishioner';
+    };
+
+    // Summary counts across the exact 4 primary roles
     const superAdminsCount = users.filter((u) => u.role === 'super_admin').length;
-    const adminsCount = users.filter((u) => u.role === 'admin').length;
+    const staffCount = users.filter((u) => u.role === 'staff').length;
+    const servantsCount = users.filter((u) => u.role === 'servant').length;
     const parishionersCount = users.filter((u) => u.role === 'parishioner').length;
+
+    const handleSyncAllRoles = async () => {
+        setIsSyncingRoles(true);
+        try {
+            const res = await apiSyncAllRoles();
+            if (res.state) {
+                onStateChange(res.state);
+            }
+            setSuccessMessage(res.message || 'All user roles synchronized automatically.');
+            setTimeout(() => setSuccessMessage(''), 5000);
+        } catch (err: unknown) {
+            alert((err as Error).message || 'Role synchronization failed');
+        } finally {
+            setIsSyncingRoles(false);
+        }
+    };
 
     // Filter users
     const filteredUsers = useMemo(() => {
@@ -60,7 +85,8 @@ export function RbacUserAccess({
                 (u.memberId && u.memberId.toLowerCase().includes(searchQuery.toLowerCase())) ||
                 (u.ministry && u.ministry.toLowerCase().includes(searchQuery.toLowerCase()));
 
-            const matchesRole = roleFilter === 'all' || u.role === roleFilter;
+            const displayRole = formatRoleDisplay(u.role);
+            const matchesRole = roleFilter === 'all' || u.role === roleFilter || displayRole === roleFilter;
 
             return matchesSearch && matchesRole;
         });
@@ -155,17 +181,28 @@ export function RbacUserAccess({
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setErrorMessage('');
-                            setShowAddAdminModal(true);
-                        }}
-                        className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-sm hover:bg-amber-400 transition-all cursor-pointer self-start sm:self-auto"
-                    >
-                        <UserPlus className="size-4 text-slate-950" />
-                        <span>Add Super Admin / Admin</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button
+                            type="button"
+                            disabled={isSyncingRoles}
+                            onClick={handleSyncAllRoles}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                            <RefreshCw className={`size-4 text-[#15284b] ${isSyncingRoles ? 'animate-spin' : ''}`} />
+                            <span>{isSyncingRoles ? 'Synchronizing...' : 'Auto-Sync Roles'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setErrorMessage('');
+                                setShowAddAdminModal(true);
+                            }}
+                            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-sm hover:bg-amber-400 transition-all cursor-pointer"
+                        >
+                            <UserPlus className="size-4 text-slate-950" />
+                            <span>Add Staff / Super Admin</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -176,24 +213,12 @@ export function RbacUserAccess({
                 </div>
             )}
 
-            {/* Stat Cards */}
+            {/* Stat Cards (4 Primary Roles) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            TOTAL USERS
-                        </span>
-                        <Users className="size-4 text-slate-400" />
-                    </div>
-                    <div className="mt-2 text-2xl font-extrabold text-slate-900 font-mono">
-                        {totalUsers}
-                    </div>
-                </div>
-
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                            SUPER ADMINS
+                            SUPER ADMIN
                         </span>
                         <Shield className="size-4 text-amber-600" />
                     </div>
@@ -205,12 +230,24 @@ export function RbacUserAccess({
                 <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-xs">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">
-                            ADMINS
+                            STAFF
                         </span>
                         <ShieldCheck className="size-4 text-indigo-600" />
                     </div>
                     <div className="mt-2 text-2xl font-extrabold text-indigo-700 font-mono">
-                        {adminsCount}
+                        {staffCount}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 shadow-xs">
+                    <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-sky-800">
+                            SERVANTS
+                        </span>
+                        <Users className="size-4 text-sky-600" />
+                    </div>
+                    <div className="mt-2 text-2xl font-extrabold text-sky-700 font-mono">
+                        {servantsCount}
                     </div>
                 </div>
 
@@ -286,8 +323,10 @@ export function RbacUserAccess({
                                                     className={`size-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
                                                         isSuperAdmin
                                                             ? 'bg-amber-500 text-slate-950'
-                                                            : user.role === 'admin'
+                                                            : user.role === 'staff'
                                                             ? 'bg-indigo-600 text-white'
+                                                            : user.role === 'servant'
+                                                            ? 'bg-sky-600 text-white'
                                                             : 'bg-slate-800 text-white'
                                                     }`}
                                                 >
@@ -348,20 +387,22 @@ export function RbacUserAccess({
                                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border ${
                                                     isSuperAdmin
                                                         ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                                        : user.role === 'admin'
+                                                        : user.role === 'staff'
                                                         ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
+                                                        : user.role === 'servant'
+                                                        ? 'bg-sky-100 text-sky-900 border-sky-300'
                                                         : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                                                 }`}
                                             >
                                                 {isSuperAdmin ? <Shield className="size-3 text-amber-700" /> : null}
-                                                {user.role}
+                                                {formatRoleDisplay(user.role)}
                                             </span>
                                         </td>
 
                                         {/* CHANGE ROLE SELECTOR */}
                                         <td className="py-4 px-5 align-middle text-right whitespace-nowrap">
                                             <select
-                                                value={user.role}
+                                                value={formatRoleDisplay(user.role)}
                                                 onChange={(e) => handleChangeRole(user, e.target.value)}
                                                 className="px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 focus:outline-hidden focus:ring-2 focus:ring-amber-500 cursor-pointer"
                                             >
@@ -447,10 +488,10 @@ export function RbacUserAccess({
                                     </label>
                                     <select
                                         value={newAdminRole}
-                                        onChange={(e) => setNewAdminRole(e.target.value as 'super_admin' | 'admin')}
+                                        onChange={(e) => setNewAdminRole(e.target.value as 'super_admin' | 'staff')}
                                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-500 cursor-pointer"
                                     >
-                                        <option value="admin">Admin (Operational)</option>
+                                        <option value="staff">Staff (Parish Office)</option>
                                         <option value="super_admin">Super Admin (Master)</option>
                                     </select>
                                 </div>
