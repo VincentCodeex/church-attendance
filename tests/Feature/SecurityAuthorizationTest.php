@@ -402,7 +402,9 @@ class SecurityAuthorizationTest extends TestCase
         ]);
 
         $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['name', 'zone', 'gkk', 'ministry', 'pin', 'email', 'phone']);
+        // Ministry membership is intentionally optional for general parishioners
+        $response->assertJsonValidationErrors(['name', 'zone', 'gkk', 'pin', 'email', 'phone']);
+        $response->assertJsonMissingValidationErrors(['ministry']);
     }
 
     public function test_registration_requires_exactly_4_digit_pin()
@@ -492,4 +494,3 @@ class SecurityAuthorizationTest extends TestCase
         $res2->assertJson(['success' => true]);
     }
 }
-

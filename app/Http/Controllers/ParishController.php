@@ -9,6 +9,7 @@ use App\Models\Gkk;
 use App\Models\MassCelebration;
 use App\Models\MassMinistrySlot;
 use App\Models\MassSlotAssignment;
+use App\Models\Ministry;
 use App\Models\Notification;
 use App\Models\Parishioner;
 use App\Models\ParishSetting;
@@ -20,6 +21,7 @@ use Database\Seeders\ParishDatabaseSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -149,7 +151,7 @@ class ParishController extends Controller
         $authUser = Auth::user();
         $canViewVerificationToken = $authUser && ($authUser->isSuperAdmin() || $authUser->isAdmin());
 
-        $parishioners = Parishioner::orderByDesc('created_at')->get()->map(function ($p) use ($canViewVerificationToken) {
+        $parishioners = Parishioner::with(['household', 'ministries'])->orderByDesc('created_at')->get()->map(function ($p) use ($canViewVerificationToken) {
             return [
                 'id' => $p->id,
                 'memberId' => $p->member_id,
@@ -157,10 +159,21 @@ class ParishController extends Controller
                 'pin' => '',
                 'zone' => $p->zone,
                 'gkk' => $p->gkk ?? '',
-                'ministry' => $p->ministry,
+                'ministry' => $p->ministry ?: 'None',
+                'ministries' => $p->ministries->pluck('name')->values()->all(),
                 'email' => $p->email ?? '',
                 'phone' => $p->phone ?? '',
                 'avatarUrl' => $p->avatar_url,
+                'dateOfBirth' => $p->date_of_birth ? $p->date_of_birth->format('Y-m-d') : null,
+                'gender' => $p->gender ?? '',
+                'address' => $p->address ?? '',
+                'barangay' => $p->barangay ?? '',
+                'civilStatus' => $p->civil_status ?? '',
+                'membershipStatus' => $p->membership_status ?? ($p->is_active ? 'Active' : 'Inactive'),
+                'householdId' => $p->household_id,
+                'householdName' => $p->household?->family_name,
+                'householdRole' => $p->household_role ?? '',
+                'privacyConsentAt' => $p->privacy_consent_at ? $p->privacy_consent_at->format('Y-m-d H:i:s') : null,
                 'isActive' => (bool) $p->is_active,
                 'joinDate' => $p->join_date ? $p->join_date->format('Y-m-d') : date('Y-m-d'),
                 'emailVerifiedAt' => $p->email_verified_at ? $p->email_verified_at->format('Y-m-d H:i:s') : null,
@@ -346,13 +359,20 @@ class ParishController extends Controller
                 });
             }
 
-            if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff()) {
-                $notifications = Notification::latest()->take(30)->get()->map(function ($n) {
+            if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff() || $authModel->isParishioner()) {
+                $notifQuery = Notification::latest()->take(30);
+                if (! $authModel->isAdmin() && ! $authModel->isStaff()) {
+                    $notifQuery->where(function ($q) use ($authModel) {
+                        $q->whereNull('user_id')->orWhere('user_id', $authModel->id);
+                    });
+                }
+                $notifications = $notifQuery->get()->map(function ($n) {
                     return [
                         'id' => $n->id,
                         'title' => $n->title,
                         'message' => $n->message,
                         'type' => $n->type,
+                        'category' => $n->category ?? 'system',
                         'link' => $n->link,
                         'isRead' => (bool) $n->is_read,
                         'timestamp' => $n->created_at ? $n->created_at->diffForHumans() : '',
@@ -1032,15 +1052,28 @@ class ParishController extends Controller
             'name' => 'required|string|min:2|max:255',
             'zone' => 'required|string',
             'gkk' => 'required|string',
-            'ministry' => 'required|string',
+            'ministry' => 'nullable|string|max:120',
             'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
             'email' => ['required', 'string', 'email:rfc,dns', 'max:255', 'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/i'],
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'dateOfBirth' => 'nullable|date',
+            'date_of_birth' => 'nullable|date',
+            'gender' => 'nullable|string|max:30',
+            'address' => 'nullable|string|max:500',
+            'barangay' => 'nullable|string|max:120',
+            'civilStatus' => 'nullable|string|max:30',
+            'civil_status' => 'nullable|string|max:30',
+            'membershipStatus' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
+            'membership_status' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
+            'householdId' => 'nullable|integer|exists:households,id',
+            'household_id' => 'nullable|integer|exists:households,id',
+            'householdRole' => 'nullable|string|max:50',
+            'household_role' => 'nullable|string|max:50',
+            'privacyConsent' => 'nullable|boolean',
         ], [
             'name.required' => 'Full Name is required and cannot be blank.',
             'zone.required' => 'Pastoral Zone is required and cannot be blank.',
             'gkk.required' => 'GKK Chapel Community is required and cannot be blank.',
-            'ministry.required' => 'Primary Ministry is required and cannot be blank.',
             'pin.required' => '4-digit Kiosk PIN is required and cannot be blank.',
             'pin.regex' => 'The Kiosk PIN must be exactly 4 numeric digits.',
             'email.required' => 'Parishioner email address is required and cannot be blank.',
@@ -1084,6 +1117,16 @@ class ParishController extends Controller
         $pin = $validated['pin'];
         $id = 'par-'.time().'-'.rand(100, 999);
 
+        $assignedMinistry = trim((string) ($validated['ministry'] ?? ''));
+        if ($assignedMinistry === '') {
+            $assignedMinistry = 'None';
+        }
+        $membershipStatus = $validated['membershipStatus'] ?? $validated['membership_status'] ?? 'Active';
+        $dob = $validated['dateOfBirth'] ?? $validated['date_of_birth'] ?? null;
+        $civilStatus = $validated['civilStatus'] ?? $validated['civil_status'] ?? null;
+        $householdId = $validated['householdId'] ?? $validated['household_id'] ?? null;
+        $householdRole = $validated['householdRole'] ?? $validated['household_role'] ?? null;
+
         $parishioner = Parishioner::create([
             'id' => $id,
             'member_id' => $memberId,
@@ -1091,15 +1134,38 @@ class ParishController extends Controller
             'pin' => $pin,
             'zone' => $validated['zone'],
             'gkk' => $validated['gkk'],
-            'ministry' => $validated['ministry'],
+            'ministry' => $assignedMinistry,
             'email' => $validated['email'],
             'phone' => $validated['phone'],
-            'is_active' => true,
+            'date_of_birth' => $dob,
+            'gender' => $validated['gender'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'barangay' => $validated['barangay'] ?? null,
+            'civil_status' => $civilStatus,
+            'membership_status' => $membershipStatus,
+            'household_id' => $householdId,
+            'household_role' => $householdRole,
+            'privacy_consent_at' => ! empty($validated['privacyConsent']) ? now() : null,
+            'is_active' => $membershipStatus === 'Active',
             'join_date' => date('Y-m-d'),
             'email_verification_status' => 'pending',
             'email_verified_at' => null,
             'email_verified_address' => null,
         ]);
+
+        if (strtolower($assignedMinistry) !== 'none') {
+            $ministryModel = Ministry::firstOrCreate(
+                ['slug' => Str::slug($assignedMinistry)],
+                ['name' => $assignedMinistry, 'is_active' => true]
+            );
+            $parishioner->ministries()->syncWithoutDetaching([
+                $ministryModel->id => [
+                    'role_in_ministry' => 'Member',
+                    'is_primary' => true,
+                    'joined_at' => date('Y-m-d'),
+                ],
+            ]);
+        }
 
         $userEmail = $validated['email'];
         $pUser = User::updateOrCreate(
@@ -1140,7 +1206,16 @@ class ParishController extends Controller
                 'ministry' => $freshParishioner->ministry,
                 'email' => $freshParishioner->email ?? '',
                 'phone' => $freshParishioner->phone ?? '',
-                'isActive' => true,
+                'dateOfBirth' => $freshParishioner->date_of_birth?->format('Y-m-d'),
+                'gender' => $freshParishioner->gender,
+                'address' => $freshParishioner->address,
+                'barangay' => $freshParishioner->barangay,
+                'civilStatus' => $freshParishioner->civil_status,
+                'membershipStatus' => $freshParishioner->membership_status ?? 'Active',
+                'householdId' => $freshParishioner->household_id,
+                'householdRole' => $freshParishioner->household_role,
+                'privacyConsentAt' => $freshParishioner->privacy_consent_at?->toIso8601String(),
+                'isActive' => (bool) $freshParishioner->is_active,
                 'joinDate' => date('Y-m-d'),
                 'emailVerifiedAt' => $freshParishioner->email_verified_at?->format('Y-m-d H:i:s'),
                 'emailVerificationStatus' => $freshParishioner->email_verification_status,
@@ -1185,14 +1260,35 @@ class ParishController extends Controller
             }
         }
 
+        $membershipStatus = $request->input('membershipStatus', $request->input('membership_status', $parishioner->membership_status ?? 'Active'));
+        $newMinistry = $request->has('ministry')
+            ? (trim((string) $request->input('ministry')) ?: 'None')
+            : $parishioner->ministry;
+
         $parishioner->update([
             'name' => $request->filled('name') ? $request->input('name') : $parishioner->name,
             'zone' => $request->filled('zone') ? $request->input('zone') : $parishioner->zone,
             'gkk' => $request->filled('gkk') ? $request->input('gkk') : $parishioner->gkk,
-            'ministry' => $request->filled('ministry') ? $request->input('ministry') : $parishioner->ministry,
+            'ministry' => $newMinistry,
             'pin' => $request->filled('pin') ? $request->input('pin') : $parishioner->pin,
             'phone' => $request->filled('phone') ? $request->input('phone') : $parishioner->phone,
-            'is_active' => $request->has('isActive') ? (bool) $request->input('isActive') : $parishioner->is_active,
+            'date_of_birth' => $request->has('dateOfBirth') || $request->has('date_of_birth')
+                ? ($request->input('dateOfBirth', $request->input('date_of_birth')) ?: null)
+                : $parishioner->date_of_birth,
+            'gender' => $request->has('gender') ? ($request->input('gender') ?: null) : $parishioner->gender,
+            'address' => $request->has('address') ? ($request->input('address') ?: null) : $parishioner->address,
+            'barangay' => $request->has('barangay') ? ($request->input('barangay') ?: null) : $parishioner->barangay,
+            'civil_status' => $request->has('civilStatus') || $request->has('civil_status')
+                ? ($request->input('civilStatus', $request->input('civil_status')) ?: null)
+                : $parishioner->civil_status,
+            'membership_status' => $membershipStatus,
+            'household_id' => $request->has('householdId') || $request->has('household_id')
+                ? ($request->input('householdId', $request->input('household_id')) ?: null)
+                : $parishioner->household_id,
+            'household_role' => $request->has('householdRole') || $request->has('household_role')
+                ? ($request->input('householdRole', $request->input('household_role')) ?: null)
+                : $parishioner->household_role,
+            'is_active' => $request->has('isActive') ? (bool) $request->input('isActive') : ($membershipStatus === 'Active'),
         ]);
 
         if ($emailChanged) {
@@ -1216,6 +1312,184 @@ class ParishController extends Controller
         ActivityLog::record('EDIT_MEMBER', 'Parishioners Roster', "Updated details for member {$parishioner->name} ({$parishioner->member_id})");
 
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Parishioner Self-Service Update Own Permitted Personal Info (RA 10173 compliant)
+     */
+    public function apiUpdateOwnProfile(Request $request)
+    {
+        $user = $request->user();
+        if (! $user) {
+            abort(401, 'Unauthenticated');
+        }
+
+        $parishioner = Parishioner::query()
+            ->when($user->parishioner_id, fn ($q) => $q->where('id', $user->parishioner_id))
+            ->orWhere('email', strtolower(trim((string) $user->email)))
+            ->first();
+
+        if (! $parishioner) {
+            return response()->json(['success' => false, 'message' => 'No linked parishioner profile found.'], 404);
+        }
+
+        $validated = $request->validate([
+            'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'dateOfBirth' => 'nullable|date',
+            'gender' => 'nullable|string|max:30',
+            'address' => 'nullable|string|max:500',
+            'barangay' => 'nullable|string|max:120',
+            'civilStatus' => 'nullable|string|max:30',
+            'privacyConsent' => 'nullable|boolean',
+        ]);
+
+        $parishioner->update([
+            'phone' => ! empty($validated['phone']) ? $validated['phone'] : $parishioner->phone,
+            'date_of_birth' => array_key_exists('dateOfBirth', $validated) ? ($validated['dateOfBirth'] ?: null) : $parishioner->date_of_birth,
+            'gender' => array_key_exists('gender', $validated) ? ($validated['gender'] ?: null) : $parishioner->gender,
+            'address' => array_key_exists('address', $validated) ? ($validated['address'] ?: null) : $parishioner->address,
+            'barangay' => array_key_exists('barangay', $validated) ? ($validated['barangay'] ?: null) : $parishioner->barangay,
+            'civil_status' => array_key_exists('civilStatus', $validated) ? ($validated['civilStatus'] ?: null) : $parishioner->civil_status,
+            'privacy_consent_at' => ! empty($validated['privacyConsent']) ? ($parishioner->privacy_consent_at ?? now()) : $parishioner->privacy_consent_at,
+        ]);
+
+        ActivityLog::record('UPDATE_OWN_PROFILE', 'Parishioner Self-Service', "Parishioner {$parishioner->name} updated personal profile information.");
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your personal profile has been updated.',
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Export Parishioners Directory to CSV/Excel
+     */
+    public function apiExportParishionersCsv(Request $request)
+    {
+        if (! $this->checkUserPermission(['view-parishioners-database', 'view members', 'export-reports'])) {
+            abort(403, 'Unauthorized');
+        }
+
+        $parishioners = Parishioner::with(['household', 'ministries'])->orderBy('name')->get();
+        ActivityLog::record('EXPORT_PARISHIONERS', 'Parishioners Roster', 'Exported parishioner directory CSV.');
+
+        return response()->streamDownload(function () use ($parishioners) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Member ID', 'Full Name', 'Date of Birth', 'Gender', 'Civil Status', 'Barangay', 'Zone', 'GKK', 'Address', 'Phone', 'Email', 'Ministry', 'Membership Status', 'Household', 'Join Date']);
+            foreach ($parishioners as $p) {
+                fputcsv($out, [
+                    $p->member_id,
+                    $p->name,
+                    $p->date_of_birth?->format('Y-m-d') ?? '',
+                    $p->gender ?? '',
+                    $p->civil_status ?? '',
+                    $p->barangay ?? '',
+                    $p->zone ?? '',
+                    $p->gkk ?? '',
+                    $p->address ?? '',
+                    $p->phone ?? '',
+                    $p->email ?? '',
+                    $p->ministry ?: 'None',
+                    $p->membership_status ?? ($p->is_active ? 'Active' : 'Inactive'),
+                    $p->household?->family_name ?? '',
+                    $p->join_date?->format('Y-m-d') ?? '',
+                ]);
+            }
+            fclose($out);
+        }, 'parishioners-directory-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * API: Bulk Import Parishioners from CSV (skips duplicate emails)
+     */
+    public function apiImportParishionersCsv(Request $request)
+    {
+        if (! $this->checkUserPermission(['create-parishioner', 'create members'])) {
+            abort(403, 'Unauthorized');
+        }
+
+        $request->validate([
+            'file' => 'required|file|mimes:csv,txt|max:5120',
+        ]);
+
+        $handle = fopen($request->file('file')->getRealPath(), 'r');
+        $header = fgetcsv($handle);
+        if (! $header) {
+            fclose($handle);
+
+            return response()->json(['success' => false, 'message' => 'CSV file is empty.'], 422);
+        }
+
+        $normalizedHeader = array_map(fn ($h) => strtolower(trim((string) $h)), $header);
+        $imported = 0;
+        $skipped = 0;
+        $year = date('Y');
+        $prefix = "FAT-{$year}-";
+
+        while (($row = fgetcsv($handle)) !== false) {
+            if (count($row) < 2) {
+                continue;
+            }
+            $data = [];
+            foreach ($normalizedHeader as $idx => $col) {
+                $data[$col] = trim((string) ($row[$idx] ?? ''));
+            }
+
+            $name = $data['full name'] ?? $data['name'] ?? '';
+            $email = strtolower($data['email'] ?? '');
+            if ($name === '' || ($email !== '' && Parishioner::whereRaw('LOWER(email) = ?', [$email])->exists())) {
+                $skipped++;
+
+                continue;
+            }
+
+            $nextNum = (Parishioner::count() + 1);
+            $memberId = $prefix.str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+            while (Parishioner::where('member_id', $memberId)->exists()) {
+                $nextNum++;
+                $memberId = $prefix.str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+            }
+
+            $ministry = ($data['ministry'] ?? '') !== '' ? $data['ministry'] : 'None';
+            $pin = preg_replace('/[^\d]/', '', $data['pin'] ?? '');
+            if (strlen($pin) !== 4) {
+                $pin = (string) rand(1000, 9999);
+            }
+
+            Parishioner::create([
+                'id' => 'par-'.time().'-'.rand(100, 999),
+                'member_id' => $memberId,
+                'name' => $name,
+                'pin' => $pin,
+                'zone' => $data['zone'] ?: 'Zone 1',
+                'gkk' => $data['gkk'] ?: 'Sanctuary Main',
+                'ministry' => $ministry,
+                'email' => $email ?: null,
+                'phone' => $data['phone'] ?? '',
+                'date_of_birth' => ! empty($data['date of birth']) ? $data['date of birth'] : null,
+                'gender' => $data['gender'] ?? null,
+                'barangay' => $data['barangay'] ?? null,
+                'address' => $data['address'] ?? null,
+                'civil_status' => $data['civil status'] ?? null,
+                'membership_status' => $data['membership status'] ?: 'Active',
+                'is_active' => true,
+                'join_date' => date('Y-m-d'),
+                'email_verification_status' => 'pending',
+            ]);
+            $imported++;
+        }
+        fclose($handle);
+
+        ActivityLog::record('IMPORT_PARISHIONERS', 'Parishioners Roster', "Bulk imported {$imported} parishioner(s) via CSV ({$skipped} skipped).");
+
+        return response()->json([
+            'success' => true,
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'message' => "Imported {$imported} parishioner(s) successfully ({$skipped} skipped as duplicates/invalid).",
+            'state' => $this->getParishState(),
+        ]);
     }
 
     /**

@@ -89,7 +89,8 @@ class User extends Authenticatable implements PasskeyUser
     public function isAdmin(): bool
     {
         return $this->role === 'admin'
-            || $this->hasRole(['admin', 'Admin'])
+            || $this->role === 'parish_priest'
+            || $this->hasRole(['admin', 'Admin', 'parish_priest', 'Parish Priest'])
             || $this->isSuperAdmin();
     }
 
@@ -104,6 +105,12 @@ class User extends Authenticatable implements PasskeyUser
     public function isParishioner(): bool
     {
         return $this->role === 'parishioner'
-            || $this->hasRole(['parishioner', 'User']);
+            || $this->role === 'ministry_member'
+            || $this->hasRole(['parishioner', 'User', 'ministry_member', 'Ministry Member']);
+    }
+
+    public function parishioner()
+    {
+        return $this->belongsTo(Parishioner::class, 'parishioner_id', 'id');
     }
 }

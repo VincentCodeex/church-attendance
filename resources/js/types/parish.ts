@@ -9,7 +9,8 @@ export type MinistryType =
     | 'SocCom'
     | 'Pianist & Organist'
     | 'Extraordinary Minister of Holy Communion'
-    | 'Extraordinary Minister (Lourdes)';
+    | 'Extraordinary Minister (Lourdes)'
+    | 'None';
 
 export interface MinistryGuideline {
     ministry: MinistryType;
@@ -169,9 +170,20 @@ export interface Parishioner {
     zone: ZoneType;
     gkk: string;
     ministry: MinistryType;
+    ministries?: string[];
     email: string;
     phone: string;
     avatarUrl?: string;
+    dateOfBirth?: string | null;
+    gender?: string;
+    address?: string;
+    barangay?: string;
+    civilStatus?: string;
+    membershipStatus?: 'Active' | 'Inactive' | 'Transferred' | 'Deceased' | string;
+    householdId?: number | null;
+    householdName?: string | null;
+    householdRole?: string;
+    privacyConsentAt?: string | null;
     isActive: boolean;
     joinDate: string;
     emailVerifiedAt?: string | null;
@@ -181,6 +193,192 @@ export interface Parishioner {
     emailDeliveryError?: string | null;
     emailVerifiedAddress?: string | null;
     emailVerificationToken?: string | null;
+}
+
+export interface HouseholdMemberSummary {
+    id: string;
+    memberId: string;
+    name: string;
+    email?: string;
+    phone?: string;
+    ministry: string;
+    household_role: string;
+    membership_status: string;
+}
+
+export interface HouseholdRecord {
+    id: number;
+    household_code: string;
+    family_name: string;
+    representative_parishioner_id?: string | null;
+    representative_name?: string | null;
+    address: string;
+    barangay: string;
+    zone: string;
+    gkk: string;
+    contact_number: string;
+    notes: string;
+    is_active: boolean;
+    members_count: number;
+    members: HouseholdMemberSummary[];
+}
+
+export interface AnnouncementRecord {
+    id: number;
+    title: string;
+    category: string;
+    content: string;
+    excerpt: string;
+    image_url?: string | null;
+    attachment_url?: string | null;
+    attachment_name?: string | null;
+    status: 'draft' | 'scheduled' | 'published' | 'archived';
+    is_urgent: boolean;
+    is_public: boolean;
+    audience_type: 'all' | 'barangay' | 'ministry' | 'zone';
+    target_audience?: string | null;
+    published_at?: string | null;
+    expires_at?: string | null;
+    author_name: string;
+    reads_count: number;
+    is_read: boolean;
+    created_at?: string | null;
+}
+
+export interface AppointmentTypeRecord {
+    id: number;
+    name: string;
+    slug: string;
+    description?: string;
+    duration_minutes: number;
+    daily_limit: number;
+    requires_document: boolean;
+    required_documents_note?: string | null;
+    is_active: boolean;
+}
+
+export interface AppointmentRecord {
+    id: number;
+    reference_code: string;
+    appointment_type_id: number;
+    appointment_type_name: string;
+    parishioner_id?: string | null;
+    requester_name: string;
+    requester_email?: string | null;
+    requester_phone?: string | null;
+    appointment_date: string;
+    start_time: string;
+    end_time?: string | null;
+    details: string;
+    has_document: boolean;
+    document_name?: string | null;
+    document_download_url?: string | null;
+    status: 'pending' | 'approved' | 'rejected' | 'rescheduled' | 'completed' | 'cancelled';
+    suggested_date?: string | null;
+    suggested_time?: string | null;
+    admin_notes?: string | null;
+    reviewed_by_name?: string | null;
+    reviewed_at?: string | null;
+    created_at?: string | null;
+}
+
+export interface ParishEventRecord {
+    id: number;
+    title: string;
+    category: string;
+    description: string;
+    event_date: string;
+    start_time: string;
+    end_time?: string | null;
+    location: string;
+    organizer_name: string;
+    participating_ministries: string[];
+    allow_registration: boolean;
+    max_participants?: number | null;
+    is_public: boolean;
+    status: 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
+    participants_count: number;
+    is_registered: boolean;
+    participants: Array<{
+        id: number;
+        name: string;
+        email?: string | null;
+        phone?: string | null;
+        status: string;
+        registered_at?: string | null;
+    }>;
+}
+
+export interface MinistryRecord {
+    id: number;
+    name: string;
+    slug: string;
+    description: string;
+    coordinator_parishioner_id?: string | null;
+    coordinator_name: string;
+    meeting_schedule: string;
+    is_active: boolean;
+    members_count: number;
+    attendance_count: number;
+    members: Array<{
+        id: string;
+        memberId: string;
+        name: string;
+        zone: string;
+        gkk?: string | null;
+        email?: string | null;
+        phone?: string | null;
+        role_in_ministry: string;
+        is_primary: boolean;
+        joined_at?: string | null;
+    }>;
+}
+
+export interface ParishAnalyticsData {
+    generated_at: string;
+    parishioners: {
+        total: number;
+        active: number;
+        inactive: number;
+        verified_emails: number;
+        with_ministry: number;
+        without_ministry: number;
+        by_barangay: Array<{ label: string; count: number }>;
+        by_age_group: Array<{ label: string; count: number }>;
+        by_gender: Array<{ label: string; count: number }>;
+        by_ministry: Array<{ label: string; count: number }>;
+        monthly_trends: Array<{ month: string; count: number }>;
+    };
+    households: {
+        total_households: number;
+        parishioners_in_households: number;
+        avg_household_size: number;
+    };
+    appointments: {
+        total: number;
+        pending: number;
+        approved: number;
+        rescheduled: number;
+        completed: number;
+        cancelled: number;
+        rejected: number;
+        by_category: Array<{ label: string; count: number }>;
+    };
+    activities: {
+        total_events: number;
+        upcoming_events: number;
+        total_event_participants: number;
+        total_ministries: number;
+        published_announcements: number;
+        attendance: {
+            total_records: number;
+            on_time: number;
+            grace_period: number;
+            late: number;
+            absent: number;
+            excused: number;
+        };
+    };
 }
 
 export interface AdminUser {

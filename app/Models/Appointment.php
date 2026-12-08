@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Appointment extends Model
+{
+    public const STATUSES = [
+        'pending',
+        'approved',
+        'rejected',
+        'rescheduled',
+        'completed',
+        'cancelled',
+    ];
+
+    protected $fillable = [
+        'reference_code',
+        'appointment_type_id',
+        'parishioner_id',
+        'user_id',
+        'requester_name',
+        'requester_email',
+        'requester_phone',
+        'appointment_date',
+        'start_time',
+        'end_time',
+        'details',
+        'document_path',
+        'document_name',
+        'status',
+        'suggested_date',
+        'suggested_time',
+        'admin_notes',
+        'reviewed_by',
+        'reviewed_at',
+    ];
+
+    protected $casts = [
+        'appointment_date' => 'date:Y-m-d',
+        'suggested_date' => 'date:Y-m-d',
+        'reviewed_at' => 'datetime',
+    ];
+
+    public function appointmentType()
+    {
+        return $this->belongsTo(AppointmentType::class);
+    }
+
+    public function parishioner()
+    {
+        return $this->belongsTo(Parishioner::class, 'parishioner_id', 'id');
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function reviewer()
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+}

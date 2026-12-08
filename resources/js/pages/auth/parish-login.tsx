@@ -9,6 +9,7 @@ import {
     Lock,
     CheckCircle2,
     Loader2,
+    Megaphone,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { loadParishState, saveParishState, ParishState } from '@/lib/parish-store';
@@ -370,6 +371,31 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
                                 )}
                             </button>
                         </form>
+
+                        {/* Public Visitor Announcements & Mass Schedules Access */}
+                        <div className="pt-4 border-t border-slate-100">
+                            <a
+                                href="/announcements"
+                                className="w-full flex items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/70 hover:bg-amber-100/70 px-4 py-3 text-left transition-all group"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="size-9 rounded-xl bg-[#15284b] text-amber-300 flex items-center justify-center shrink-0">
+                                        <Megaphone className="size-4" />
+                                    </div>
+                                    <div>
+                                        <div className="text-xs font-extrabold text-slate-900">
+                                            Public Parish Bulletin &amp; Mass Schedules
+                                        </div>
+                                        <div className="text-[11px] text-slate-600">
+                                            View announcements &amp; upcoming Masses — no login required
+                                        </div>
+                                    </div>
+                                </div>
+                                <span className="text-xs font-bold text-[#15284b] group-hover:translate-x-0.5 transition-transform">
+                                    Open &rarr;
+                                </span>
+                            </a>
+                        </div>
                     </div>
 
                     {/* Right Panel Footer Status */}

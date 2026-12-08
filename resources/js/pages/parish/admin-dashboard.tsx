@@ -33,6 +33,13 @@ import {
     Mail,
     MailCheck,
     Send,
+    Megaphone,
+    CalendarCheck2,
+    CalendarDays,
+    Home,
+    Sparkles,
+    PieChart,
+    Edit2,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import {
@@ -68,6 +75,7 @@ import {
     apiSaveSettings,
     apiVerifyMyEmailCode,
     apiResendMyVerificationEmail,
+    apiUpdateOwnProfile,
 } from '@/lib/parish-api';
 import { getLiturgicalTheme, ALL_LITURGICAL_SEASONS, LITURGICAL_THEMES } from '@/lib/parish-theme';
 import { AttendanceRecord, LiturgicalSeason, MassCelebration, MinistryType, Parishioner } from '@/types/parish';
@@ -92,8 +100,31 @@ import { RbacUserAccess } from '@/components/parish/rbac-user-access';
 import { ActivityLogs } from '@/components/parish/activity-logs';
 import { SystemSettings } from '@/components/parish/system-settings';
 import { AutomationManagement } from '@/components/parish/automation-management';
+import { HouseholdManagement } from '@/components/parish/household-management';
+import { MinistryManagement } from '@/components/parish/ministry-management';
+import { AnnouncementCenter } from '@/components/parish/announcement-center';
+import { AppointmentManagement } from '@/components/parish/appointment-management';
+import { ParishEvents } from '@/components/parish/parish-events';
+import { ParishAnalytics } from '@/components/parish/parish-analytics';
 
-export type PortalType = 'dashboard' | 'checkin' | 'schedules' | 'database' | 'reports' | 'roles' | 'permissions' | 'user-access' | 'logs' | 'settings' | 'automation';
+export type PortalType =
+    | 'dashboard'
+    | 'checkin'
+    | 'schedules'
+    | 'database'
+    | 'households'
+    | 'ministries'
+    | 'announcements'
+    | 'appointments'
+    | 'events'
+    | 'analytics'
+    | 'reports'
+    | 'roles'
+    | 'permissions'
+    | 'user-access'
+    | 'logs'
+    | 'settings'
+    | 'automation';
 
 interface ParishAdminDashboardProps {
     initialData?: ParishState;
@@ -259,9 +290,24 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         activeUser.roles?.includes('super_admin') ||
         activeUser.roles?.includes('Super Admin') ||
         Boolean(activeUser.isSuperAdmin);
-    const isAdmin = isSuperAdmin || activeUser.role === 'admin' || activeUser.roles?.includes('admin');
-    const isStaff = isAdmin || activeUser.role === 'staff' || activeUser.role === 'coordinator' || activeUser.roles?.includes('staff') || activeUser.roles?.includes('coordinator');
-    const isParishioner = effectiveRole === 'parishioner' || activeUser.role === 'parishioner';
+    const isAdmin =
+        isSuperAdmin ||
+        activeUser.role === 'admin' ||
+        activeUser.role === 'parish_priest' ||
+        activeUser.roles?.includes('admin') ||
+        activeUser.roles?.includes('parish_priest');
+    const isStaff =
+        isAdmin ||
+        activeUser.role === 'staff' ||
+        activeUser.role === 'coordinator' ||
+        activeUser.roles?.includes('staff') ||
+        activeUser.roles?.includes('coordinator');
+    const isParishioner =
+        !isStaff &&
+        (effectiveRole === 'parishioner' ||
+            activeUser.role === 'parishioner' ||
+            activeUser.role === 'ministry_member' ||
+            activeUser.roles?.includes('ministry_member'));
     const userPermissions = activeUser.permissions || [];
 
     const hasPerm = (required: string[]) => {
@@ -269,9 +315,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         return required.some((r) => userPermissions.includes(r));
     };
 
-    const canAccessDashboard = hasPerm(['view-dashboard', 'view dashboard']);
+    const canAccessDashboard = hasPerm(['view-dashboard', 'view dashboard']) || isParishioner;
     const canAccessCheckin = hasPerm(['access-kiosk-checkin', 'access kiosk checkin']);
-    const canAccessSchedules = hasPerm(['view-mass-schedules', 'view mass schedules']);
+    const canAccessSchedules = hasPerm(['view-mass-schedules', 'view mass schedules']) || isParishioner;
     const canAccessDatabase = hasPerm(['view-parishioners-database', 'view members']);
     const canAccessReports = hasPerm(['view-pastoral-reports', 'view pastoral reports', 'generate reports']);
     const canAccessRoles = hasPerm(['view-roles', 'view roles']);
@@ -280,8 +326,21 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     const canAccessLogs = hasPerm(['view activity logs']);
     const canAccessSettings = hasPerm(['manage settings']);
     const canAccessAutomation = isSuperAdmin || isAdmin || hasPerm(['manage-automation', 'view-automation', 'manage settings']);
-    const canViewNotifications = hasPerm(['view notifications']);
+    const canViewNotifications = hasPerm(['view notifications']) || isParishioner;
     const canManageLiturgicalSeason = hasPerm(['manage-liturgical-season', 'manage settings']);
+
+    // Integrated Parish Management Module Permissions
+    const canAccessAnnouncements = isStaff || isParishioner || hasPerm(['view-announcements', 'manage-announcements']);
+    const canManageAnnouncements = isAdmin || hasPerm(['manage-announcements']);
+    const canAccessAppointments = isStaff || isParishioner || hasPerm(['view-appointments', 'request-appointments', 'manage-appointments']);
+    const canManageAppointments = isStaff || hasPerm(['manage-appointments']);
+    const canAccessEvents = isStaff || isParishioner || hasPerm(['view-events', 'manage-events']);
+    const canManageEvents = isStaff || hasPerm(['manage-events']);
+    const canAccessHouseholds = isStaff || isParishioner || hasPerm(['view-households', 'manage-households']);
+    const canManageHouseholds = isStaff || hasPerm(['manage-households']);
+    const canAccessMinistries = isStaff || hasPerm(['manage-ministries', 'view-parishioners-database']);
+    const canManageMinistries = isStaff || hasPerm(['manage-ministries']);
+    const canAccessAnalytics = isStaff || hasPerm(['view-parish-analytics', 'view-pastoral-reports']);
 
     // Sub-action permissions
     const canCreateMember = hasPerm(['create-parishioner', 'create members']);
@@ -411,6 +470,58 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         }
     };
 
+    // Parishioner Self-Service "Edit My Profile" Modal State
+    const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+    const [profilePhone, setProfilePhone] = useState('');
+    const [profileDob, setProfileDob] = useState('');
+    const [profileGender, setProfileGender] = useState('');
+    const [profileCivilStatus, setProfileCivilStatus] = useState('');
+    const [profileBarangay, setProfileBarangay] = useState('');
+    const [profileAddress, setProfileAddress] = useState('');
+    const [profileConsent, setProfileConsent] = useState(true);
+    const [isSavingProfile, setIsSavingProfile] = useState(false);
+    const [profileFeedback, setProfileFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+    const handleOpenEditProfile = () => {
+        if (!linkedParishioner) return;
+        setProfilePhone(linkedParishioner.phone || '');
+        setProfileDob(linkedParishioner.dateOfBirth || '');
+        setProfileGender(linkedParishioner.gender || '');
+        setProfileCivilStatus(linkedParishioner.civilStatus || '');
+        setProfileBarangay(linkedParishioner.barangay || '');
+        setProfileAddress(linkedParishioner.address || '');
+        setProfileConsent(true);
+        setProfileFeedback(null);
+        setShowEditProfileModal(true);
+    };
+
+    const handleSaveOwnProfile = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSavingProfile(true);
+        setProfileFeedback(null);
+        try {
+            const res = await apiUpdateOwnProfile({
+                phone: profilePhone.trim() || undefined,
+                dateOfBirth: profileDob || null,
+                gender: profileGender || undefined,
+                civilStatus: profileCivilStatus || undefined,
+                barangay: profileBarangay.trim() || undefined,
+                address: profileAddress.trim() || undefined,
+                privacyConsent: profileConsent,
+            });
+            if (res.state) {
+                setState(res.state);
+                saveParishState(res.state);
+            }
+            setProfileFeedback({ type: 'success', message: res.message || 'Your personal profile has been updated.' });
+            setTimeout(() => setShowEditProfileModal(false), 900);
+        } catch (err: any) {
+            setProfileFeedback({ type: 'error', message: err?.message || 'Unable to update your profile.' });
+        } finally {
+            setIsSavingProfile(false);
+        }
+    };
+
     // Automatic portal access guard
     useEffect(() => {
         const hasAccess =
@@ -418,6 +529,12 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             (activePortal === 'checkin' && canAccessCheckin) ||
             (activePortal === 'schedules' && canAccessSchedules) ||
             (activePortal === 'database' && canAccessDatabase) ||
+            (activePortal === 'households' && canAccessHouseholds) ||
+            (activePortal === 'ministries' && canAccessMinistries) ||
+            (activePortal === 'announcements' && canAccessAnnouncements) ||
+            (activePortal === 'appointments' && canAccessAppointments) ||
+            (activePortal === 'events' && canAccessEvents) ||
+            (activePortal === 'analytics' && canAccessAnalytics) ||
             (activePortal === 'reports' && canAccessReports) ||
             (activePortal === 'roles' && canAccessRoles) ||
             (activePortal === 'permissions' && canAccessPermissions) ||
@@ -428,6 +545,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
         if (!hasAccess) {
             if (canAccessDashboard) setActivePortal('dashboard');
+            else if (canAccessAnnouncements) setActivePortal('announcements');
             else if (canAccessCheckin) setActivePortal('checkin');
             else if (canAccessSchedules) setActivePortal('schedules');
             else if (canAccessDatabase) setActivePortal('database');
@@ -437,7 +555,26 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             else if (canAccessSettings) setActivePortal('settings');
             else if (canAccessAutomation) setActivePortal('automation');
         }
-    }, [activePortal, canAccessDashboard, canAccessCheckin, canAccessSchedules, canAccessDatabase, canAccessReports, canAccessRoles, canAccessPermissions, canAccessUserControl, canAccessLogs, canAccessSettings, canAccessAutomation]);
+    }, [
+        activePortal,
+        canAccessDashboard,
+        canAccessCheckin,
+        canAccessSchedules,
+        canAccessDatabase,
+        canAccessHouseholds,
+        canAccessMinistries,
+        canAccessAnnouncements,
+        canAccessAppointments,
+        canAccessEvents,
+        canAccessAnalytics,
+        canAccessReports,
+        canAccessRoles,
+        canAccessPermissions,
+        canAccessUserControl,
+        canAccessLogs,
+        canAccessSettings,
+        canAccessAutomation,
+    ]);
 
     // Upcoming & Active Mass for Radar (only non-completed, non-concluded masses)
     const upcomingMasses = state.masses
@@ -756,10 +893,19 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             name: newMember.name,
             zone: newMember.zone,
             gkk: newMember.gkk,
-            ministry: newMember.ministry,
+            ministry: newMember.ministry || 'None',
             pin: newMember.pin,
             email: newMember.email,
             phone: newMember.phone,
+            dateOfBirth: newMember.dateOfBirth || null,
+            gender: newMember.gender,
+            address: newMember.address,
+            barangay: newMember.barangay,
+            civilStatus: newMember.civilStatus,
+            membershipStatus: newMember.membershipStatus || 'Active',
+            householdId: newMember.householdId ?? null,
+            householdRole: newMember.householdRole,
+            privacyConsent: Boolean(newMember.privacyConsentAt),
         });
 
         if (res.state) {
@@ -1292,6 +1438,162 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 </nav>
                             </div>
 
+                            {/* PARISH COMMUNITY & SERVICES MODULES */}
+                            {(canAccessAnnouncements || canAccessAppointments || canAccessEvents || canAccessHouseholds || canAccessMinistries || canAccessAnalytics) && (
+                                <div className="pt-3 border-t border-white/10">
+                                    {!sidebarCollapsed && (
+                                        <span className="block text-[10px] font-extrabold tracking-widest text-sky-300 uppercase mb-2 px-2">
+                                            Community &amp; Services
+                                        </span>
+                                    )}
+                                    <nav className="space-y-1">
+                                        {canAccessAnnouncements && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('announcements')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'announcements'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <Megaphone className="size-4 shrink-0 text-sky-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">Announcements</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'announcements' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                Parish bulletin &amp; updates
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+
+                                        {canAccessAppointments && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('appointments')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'appointments'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <CalendarCheck2 className="size-4 shrink-0 text-emerald-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">Appointments</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'appointments' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                {isParishioner ? 'Book sacraments & consultations' : 'Review & schedule requests'}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+
+                                        {canAccessEvents && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('events')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'events'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <CalendarDays className="size-4 shrink-0 text-amber-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">Parish Events</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'events' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                Calendar &amp; RSVP registration
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+
+                                        {canAccessHouseholds && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('households')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'households'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <Home className="size-4 shrink-0 text-amber-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">{isParishioner ? 'My Household' : 'Households & Families'}</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'households' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                {isParishioner ? 'Family directory record' : 'Family census & barangays'}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+
+                                        {canAccessMinistries && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('ministries')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'ministries'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <Sparkles className="size-4 shrink-0 text-indigo-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">Ministries Hub</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'ministries' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                Multi-ministry rosters &amp; heads
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+
+                                        {canAccessAnalytics && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectPortal('analytics')}
+                                                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                                                    activePortal === 'analytics'
+                                                        ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-2.5 truncate">
+                                                    <PieChart className="size-4 shrink-0 text-emerald-300" />
+                                                    {!sidebarCollapsed && (
+                                                        <div className="text-left">
+                                                            <div className="truncate">Parish Analytics</div>
+                                                            <div className={`text-[10px] font-normal ${activePortal === 'analytics' ? 'text-slate-800' : 'text-slate-400'}`}>
+                                                                Demographics &amp; trends
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )}
+                                    </nav>
+                                </div>
+                            )}
+
                             {/* SUPER ADMIN / RBAC ACCESS CONTROLS SECTION */}
                             {(canAccessRoles || canAccessPermissions || canAccessUserControl || canAccessLogs || canAccessSettings) && (
                                 <div className="pt-3 border-t border-white/10">
@@ -1604,7 +1906,49 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 canViewParishioners={canAccessDatabase}
                                 userPermissions={userPermissions}
                                 isSuperAdmin={isSuperAdmin}
+                                onRefreshState={syncState}
                             />
+                        )}
+
+                        {/* MODULE 2: HOUSEHOLD & FAMILY MANAGEMENT */}
+                        {activePortal === 'households' && canAccessHouseholds && (
+                            <HouseholdManagement
+                                parishioners={state.parishioners}
+                                canManage={canManageHouseholds}
+                                onStateRefresh={syncState}
+                            />
+                        )}
+
+                        {/* MODULE 8: ENHANCED MINISTRY MANAGEMENT */}
+                        {activePortal === 'ministries' && canAccessMinistries && (
+                            <MinistryManagement
+                                parishioners={state.parishioners}
+                                canManage={canManageMinistries}
+                                onStateRefresh={syncState}
+                            />
+                        )}
+
+                        {/* MODULE 3: PARISH ANNOUNCEMENT & INFORMATION CENTER */}
+                        {activePortal === 'announcements' && canAccessAnnouncements && (
+                            <AnnouncementCenter canManage={canManageAnnouncements} />
+                        )}
+
+                        {/* MODULE 4: PARISH APPOINTMENT MANAGEMENT */}
+                        {activePortal === 'appointments' && canAccessAppointments && (
+                            <AppointmentManagement
+                                canManage={canManageAppointments}
+                                defaultPhone={linkedParishioner?.phone}
+                            />
+                        )}
+
+                        {/* MODULE 5: PARISH EVENTS & CALENDAR */}
+                        {activePortal === 'events' && canAccessEvents && (
+                            <ParishEvents canManage={canManageEvents} />
+                        )}
+
+                        {/* MODULE 10: PARISH REPORTS & ANALYTICS */}
+                        {activePortal === 'analytics' && canAccessAnalytics && (
+                            <ParishAnalytics />
                         )}
 
                         {/* PORTAL 5: PASTORAL REPORT & BULLETIN */}
@@ -1724,7 +2068,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             <p className="text-xs text-slate-500 mt-0.5">
                                                 {isParishioner && linkedParishioner ? (
                                                     <span>
-                                                        Ministry: <strong className="text-slate-800">{linkedParishioner.ministry}</strong> &bull; Zone: <strong className="text-slate-800">{linkedParishioner.zone}</strong> &bull; GKK: <strong className="text-slate-800">{linkedParishioner.gkk}</strong>
+                                                        Ministry: <strong className="text-slate-800">{!linkedParishioner.ministry || linkedParishioner.ministry === 'None' ? 'General Parishioner' : linkedParishioner.ministry}</strong> &bull; Zone: <strong className="text-slate-800">{linkedParishioner.zone}</strong> &bull; GKK: <strong className="text-slate-800">{linkedParishioner.gkk}</strong>
+                                                        {linkedParishioner.barangay ? <> &bull; Brgy. <strong className="text-slate-800">{linkedParishioner.barangay}</strong></> : null}
                                                     </span>
                                                 ) : (
                                                     <span>
@@ -1740,20 +2085,38 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                 <>
                                                     <button
                                                         type="button"
-                                                        onClick={() => setActivePortal('checkin')}
+                                                        onClick={() => setActivePortal('appointments')}
                                                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
                                                     >
-                                                        <Clock className="size-3.5 text-amber-300" />
-                                                        <span>My Attendance Ledger</span>
+                                                        <CalendarCheck2 className="size-3.5 text-amber-300" />
+                                                        <span>Request Appointment</span>
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => setActivePortal('schedules')}
+                                                        onClick={() => setActivePortal('announcements')}
                                                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
                                                     >
-                                                        <Calendar className="size-3.5 text-blue-600" />
-                                                        <span>My Assigned Masses</span>
+                                                        <Megaphone className="size-3.5 text-sky-600" />
+                                                        <span>Announcements</span>
                                                     </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setActivePortal('events')}
+                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                                                    >
+                                                        <CalendarDays className="size-3.5 text-amber-600" />
+                                                        <span>Parish Events</span>
+                                                    </button>
+                                                    {linkedParishioner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleOpenEditProfile}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100 shadow-2xs transition-all cursor-pointer"
+                                                        >
+                                                            <Edit2 className="size-3.5 text-indigo-600" />
+                                                            <span>Edit My Profile</span>
+                                                        </button>
+                                                    )}
                                                 </>
                                             ) : (
                                                 <>
@@ -2023,19 +2386,74 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
-                                                        My Ministry Call
+                                                        Parish Membership
                                                     </span>
                                                     <ShieldCheck className="size-4 text-[#15284b]" />
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-base font-black text-slate-900 truncate">
-                                                        {linkedParishioner?.ministry || 'Sanctuary Minister'}
+                                                        {!linkedParishioner?.ministry || linkedParishioner.ministry === 'None'
+                                                            ? 'General Parishioner'
+                                                            : linkedParishioner.ministry}
                                                     </span>
                                                 </div>
                                                 <p className="text-[10px] text-slate-500 mt-2 truncate">
                                                     {linkedParishioner?.zone || 'Zone 5'} &bull; {linkedParishioner?.gkk || 'Our Lady of Fatima'}
+                                                    {linkedParishioner?.householdName ? ` • ${linkedParishioner.householdName}` : ''}
                                                 </p>
                                             </div>
+                                        </div>
+
+                                        {/* Parishioner Self-Service Community Quick Cards */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => setActivePortal('announcements')}
+                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-sky-300 hover:bg-sky-50/40 transition-all cursor-pointer shadow-2xs"
+                                            >
+                                                <div className="flex items-center gap-2 text-sky-700 font-bold text-xs mb-1">
+                                                    <Megaphone className="size-4" />
+                                                    <span>Parish Announcements</span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">Latest Mass updates, feasts, and community bulletins.</p>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActivePortal('appointments')}
+                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-all cursor-pointer shadow-2xs"
+                                            >
+                                                <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs mb-1">
+                                                    <CalendarCheck2 className="size-4" />
+                                                    <span>Office Appointments</span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">Book Baptism, Wedding, Blessings, or Certificates.</p>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActivePortal('events')}
+                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-300 hover:bg-amber-50/40 transition-all cursor-pointer shadow-2xs"
+                                            >
+                                                <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                                                    <CalendarDays className="size-4" />
+                                                    <span>Mass &amp; Events Calendar</span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">View parish schedules and register for activities.</p>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActivePortal('households')}
+                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/40 transition-all cursor-pointer shadow-2xs"
+                                            >
+                                                <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs mb-1">
+                                                    <Home className="size-4" />
+                                                    <span>My Household Info</span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">
+                                                    {linkedParishioner?.householdName
+                                                        ? `Linked to ${linkedParishioner.householdName}`
+                                                        : 'View your family census details & members.'}
+                                                </p>
+                                            </button>
                                         </div>
 
                                         {/* Main Grid for Parishioner: Assigned Masses + Identity / Protocol Card */}
@@ -2921,6 +3339,146 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 <span>{isSubmittingAbsence ? 'Recording...' : 'Confirm Cannot Attend'}</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+            {/* Parishioner Self-Service Edit My Profile Modal (Module 6 & RA 10173) */}
+            {showEditProfileModal && linkedParishioner && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto border border-slate-200">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="font-bold text-slate-900 text-base font-serif">Update My Personal Profile</h3>
+                                <p className="text-xs text-slate-500">
+                                    Keep your parishioner contact &amp; residential information up to date
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowEditProfileModal(false)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+
+                        {profileFeedback && (
+                            <div
+                                className={`rounded-xl p-3 text-xs font-semibold border ${
+                                    profileFeedback.type === 'success'
+                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                                }`}
+                            >
+                                {profileFeedback.message}
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSaveOwnProfile} className="space-y-3.5 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Contact Number</label>
+                                    <input
+                                        type="tel"
+                                        maxLength={11}
+                                        value={profilePhone}
+                                        onChange={(e) => setProfilePhone(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                                        placeholder="09171234567"
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
+                                    <input
+                                        type="date"
+                                        value={profileDob}
+                                        onChange={(e) => setProfileDob(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Gender</label>
+                                    <select
+                                        value={profileGender}
+                                        onChange={(e) => setProfileGender(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900"
+                                    >
+                                        <option value="">Unspecified</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Prefer not to say">Prefer not to say</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Civil Status</label>
+                                    <select
+                                        value={profileCivilStatus}
+                                        onChange={(e) => setProfileCivilStatus(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900"
+                                    >
+                                        <option value="">Unspecified</option>
+                                        <option value="Single">Single</option>
+                                        <option value="Married">Married</option>
+                                        <option value="Widowed">Widowed</option>
+                                        <option value="Separated">Separated</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-bold text-slate-700 mb-1">Barangay</label>
+                                <input
+                                    type="text"
+                                    value={profileBarangay}
+                                    onChange={(e) => setProfileBarangay(e.target.value)}
+                                    placeholder="e.g. Brgy. Tres de Mayo"
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block font-bold text-slate-700 mb-1">Complete Address</label>
+                                <input
+                                    type="text"
+                                    value={profileAddress}
+                                    onChange={(e) => setProfileAddress(e.target.value)}
+                                    placeholder="House No., Street, Purok, Digos City"
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900"
+                                />
+                            </div>
+
+                            <label className="flex items-start gap-2 rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={profileConsent}
+                                    onChange={(e) => setProfileConsent(e.target.checked)}
+                                    className="mt-0.5 rounded border-slate-300 text-[#15284b]"
+                                />
+                                <span>
+                                    <strong>Philippine Data Privacy Act (RA 10173):</strong> I consent to Our Lady of Fatima Parish securely storing my personal data solely for pastoral care, sacrament scheduling, and parish announcements. My private data is never shared with other parishioners.
+                                </span>
+                            </label>
+
+                            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowEditProfileModal(false)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSavingProfile}
+                                    className="px-5 py-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] text-white font-bold disabled:opacity-50 cursor-pointer"
+                                >
+                                    {isSavingProfile ? 'Saving...' : 'Save My Profile'}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

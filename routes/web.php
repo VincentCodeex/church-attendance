@@ -1,7 +1,13 @@
 <?php
 
+use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AutomationController;
+use App\Http\Controllers\HouseholdController;
+use App\Http\Controllers\MinistryController;
+use App\Http\Controllers\ParishAnalyticsController;
 use App\Http\Controllers\ParishController;
+use App\Http\Controllers\ParishEventController;
 use App\Http\Controllers\ParishionerVerificationController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +20,8 @@ Route::get('/', [ParishController::class, 'showLogin'])->name('home');
 Route::get('/login', [ParishController::class, 'showLogin'])->name('login');
 Route::get('/logout', [ParishController::class, 'webLogout'])->name('web.logout');
 Route::get('/kiosk', [ParishController::class, 'showKiosk'])->name('parish.kiosk');
+Route::get('/announcements', [AnnouncementController::class, 'showPublicPage'])->name('parish.public-announcements');
+Route::get('/api/public/announcements', [AnnouncementController::class, 'publicIndex'])->name('api.public.announcements');
 
 // Public Email Verification Landing Route & 6-Digit Code Verification
 Route::get('/parish/verify-email/{id}/{hash}', [ParishionerVerificationController::class, 'verify'])
@@ -91,7 +99,9 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::post('/attendance/report-absence', [ParishController::class, 'apiReportAbsence']);
         Route::post('/attendance/revoke-absence', [ParishController::class, 'apiRevokeAbsence']);
 
-        // Parishioners Roster CRUD
+        // Parishioners Roster CRUD & CSV Import/Export
+        Route::get('/parishioners/export', [ParishController::class, 'apiExportParishionersCsv']);
+        Route::post('/parishioners/import', [ParishController::class, 'apiImportParishionersCsv']);
         Route::post('/parishioners', [ParishController::class, 'apiStoreParishioner']);
         Route::put('/parishioners/{id}', [ParishController::class, 'apiUpdateParishioner']);
         Route::delete('/parishioners/{id}', [ParishController::class, 'apiDeleteParishioner']);
@@ -102,13 +112,57 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::get('/parishioners/{id}/verification-status', [ParishionerVerificationController::class, 'getVerificationStatus']);
         Route::post('/parishioners/{id}/verify-code', [ParishionerVerificationController::class, 'verifyCodeApi']);
 
-        // Parishioner Self-Service In-Dashboard Email Verification
+        // Parishioner Self-Service In-Dashboard Email Verification & Profile Update
         Route::post('/my-email/verify-code', [ParishionerVerificationController::class, 'verifyOwnCode']);
         Route::post('/my-email/resend-verification', [ParishionerVerificationController::class, 'resendOwnVerification']);
+        Route::put('/my-profile', [ParishController::class, 'apiUpdateOwnProfile']);
 
-        // Parishioner Self-Service In-Dashboard Email Verification
-        Route::post('/my-email/verify-code', [\App\Http\Controllers\ParishionerVerificationController::class, 'verifyOwnCode']);
-        Route::post('/my-email/resend-verification', [\App\Http\Controllers\ParishionerVerificationController::class, 'resendOwnVerification']);
+        // Module 2: Household & Family Management
+        Route::get('/households/export', [HouseholdController::class, 'exportCsv']);
+        Route::get('/households', [HouseholdController::class, 'index']);
+        Route::post('/households', [HouseholdController::class, 'store']);
+        Route::put('/households/{id}', [HouseholdController::class, 'update']);
+        Route::delete('/households/{id}', [HouseholdController::class, 'destroy']);
+        Route::post('/households/{id}/members', [HouseholdController::class, 'addMember']);
+        Route::delete('/households/{id}/members/{parishionerId}', [HouseholdController::class, 'removeMember']);
+
+        // Module 3: Parish Announcement & Information Center
+        Route::get('/announcements', [AnnouncementController::class, 'index']);
+        Route::post('/announcements', [AnnouncementController::class, 'store']);
+        Route::match(['post', 'put'], '/announcements/{id}', [AnnouncementController::class, 'update']);
+        Route::post('/announcements/{id}/read', [AnnouncementController::class, 'markRead']);
+        Route::delete('/announcements/{id}', [AnnouncementController::class, 'destroy']);
+
+        // Module 4: Parish Appointment Management
+        Route::get('/appointments/types', [AppointmentController::class, 'types']);
+        Route::put('/appointments/types/{id}', [AppointmentController::class, 'updateType']);
+        Route::get('/appointments/availability', [AppointmentController::class, 'availability']);
+        Route::post('/appointments/slots/block', [AppointmentController::class, 'blockSlot']);
+        Route::get('/appointments', [AppointmentController::class, 'index']);
+        Route::post('/appointments', [AppointmentController::class, 'store']);
+        Route::post('/appointments/{id}/review', [AppointmentController::class, 'review']);
+        Route::post('/appointments/{id}/self-action', [AppointmentController::class, 'cancelOrRescheduleOwn']);
+        Route::get('/appointments/{id}/document', [AppointmentController::class, 'downloadDocument']);
+
+        // Module 5: Parish Events & Calendar
+        Route::get('/events', [ParishEventController::class, 'index']);
+        Route::post('/events', [ParishEventController::class, 'store']);
+        Route::put('/events/{id}', [ParishEventController::class, 'update']);
+        Route::delete('/events/{id}', [ParishEventController::class, 'destroy']);
+        Route::post('/events/{id}/register', [ParishEventController::class, 'register']);
+        Route::post('/events/{id}/cancel-registration', [ParishEventController::class, 'cancelRegistration']);
+
+        // Module 8: Enhanced Ministry Management (Multi-Ministry)
+        Route::get('/ministries', [MinistryController::class, 'index']);
+        Route::post('/ministries', [MinistryController::class, 'store']);
+        Route::put('/ministries/{id}', [MinistryController::class, 'update']);
+        Route::post('/ministries/{id}/members', [MinistryController::class, 'addMember']);
+        Route::delete('/ministries/{id}/members/{parishionerId}', [MinistryController::class, 'removeMember']);
+        Route::post('/ministries/{id}/transfer', [MinistryController::class, 'transferMember']);
+
+        // Module 10: Parish Reports & Analytics
+        Route::get('/analytics/summary', [ParishAnalyticsController::class, 'summary']);
+        Route::get('/analytics/export', [ParishAnalyticsController::class, 'exportCsv']);
 
         // Mass Celebrations & Liturgical Schedules CRUD
         Route::post('/masses', [ParishController::class, 'apiStoreMass']);

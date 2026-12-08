@@ -30,10 +30,14 @@ import {
     MailCheck,
     ExternalLink,
     Copy,
+    Upload,
+    Eye,
+    Home,
+    Calendar,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { MinistryType, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
-import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVerifyCode } from '@/lib/parish-api';
+import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVerifyCode, apiImportParishionersCsv } from '@/lib/parish-api';
 
 interface MembersDatabaseProps {
     parishioners: Parishioner[];
@@ -56,6 +60,7 @@ interface MembersDatabaseProps {
     canArchiveParishioner?: boolean;
     canRestoreParishioner?: boolean;
     canViewParishioners?: boolean;
+    onRefreshState?: () => void;
 }
 
 export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
@@ -73,13 +78,22 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     canArchiveParishioner,
     canRestoreParishioner,
     canViewParishioners,
+    onRefreshState,
 }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedZone, setSelectedZone] = useState<string>('All');
     const [selectedGkk, setSelectedGkk] = useState<string>('All');
     const [selectedMinistry, setSelectedMinistry] = useState<string>('All');
     const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Archived'>('All');
+    const [barangayFilter, setBarangayFilter] = useState<string>('All');
+    const [ageGroupFilter, setAgeGroupFilter] = useState<string>('All');
+    const [genderFilter, setGenderFilter] = useState<string>('All');
+    const [membershipStatusFilter, setMembershipStatusFilter] = useState<string>('All');
     const [viewingIdCard, setViewingIdCard] = useState<Parishioner | null>(null);
+    const [viewingProfile, setViewingProfile] = useState<Parishioner | null>(null);
+    const [showImportModal, setShowImportModal] = useState(false);
+    const [importFile, setImportFile] = useState<File | null>(null);
+    const [isImporting, setIsImporting] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingMember, setEditingMember] = useState<Parishioner | null>(null);
     const [deletingMember, setDeletingMember] = useState<Parishioner | null>(null);
@@ -119,10 +133,17 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [newName, setNewName] = useState('');
     const [newZone, setNewZone] = useState<ZoneType>('Zone 1');
     const [newGkk, setNewGkk] = useState<string>(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
-    const [newMinistry, setNewMinistry] = useState<MinistryType>('Altar Server');
+    const [newMinistry, setNewMinistry] = useState<MinistryType>('None');
     const [newEmail, setNewEmail] = useState('');
     const [newPhone, setNewPhone] = useState('');
     const [newPin, setNewPin] = useState('');
+    const [newDob, setNewDob] = useState('');
+    const [newGender, setNewGender] = useState('');
+    const [newCivilStatus, setNewCivilStatus] = useState('');
+    const [newBarangay, setNewBarangay] = useState('');
+    const [newAddress, setNewAddress] = useState('');
+    const [newMembershipStatus, setNewMembershipStatus] = useState('Active');
+    const [newPrivacyConsent, setNewPrivacyConsent] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
     const [isCreatingMember, setIsCreatingMember] = useState(false);
 
@@ -130,10 +151,16 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [editName, setEditName] = useState('');
     const [editZone, setEditZone] = useState<ZoneType>('Zone 1');
     const [editGkk, setEditGkk] = useState('');
-    const [editMinistry, setEditMinistry] = useState<MinistryType>('Altar Server');
+    const [editMinistry, setEditMinistry] = useState<MinistryType>('None');
     const [editEmail, setEditEmail] = useState('');
     const [editPhone, setEditPhone] = useState('');
     const [editPin, setEditPin] = useState('');
+    const [editDob, setEditDob] = useState('');
+    const [editGender, setEditGender] = useState('');
+    const [editCivilStatus, setEditCivilStatus] = useState('');
+    const [editBarangay, setEditBarangay] = useState('');
+    const [editAddress, setEditAddress] = useState('');
+    const [editMembershipStatus, setEditMembershipStatus] = useState('Active');
 
     // Email Verification Handlers & State
     const [statusMember, setStatusMember] = useState<Parishioner | null>(null);
@@ -327,6 +354,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     };
 
     const ministries: MinistryType[] = [
+        'None',
         'Altar Server',
         'Choir',
         'Lector & Commentator',
@@ -337,6 +365,56 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         'SocCom',
         'Pianist & Organist',
     ];
+
+    const availableBarangays = Array.from(
+        new Set(parishioners.map((p) => p.barangay).filter((b): b is string => Boolean(b && b.trim())))
+    ).sort();
+
+    const computeAge = (dob?: string | null): number | null => {
+        if (!dob) return null;
+        const birth = new Date(dob);
+        if (Number.isNaN(birth.getTime())) return null;
+        const today = new Date();
+        let age = today.getFullYear() - birth.getFullYear();
+        const m = today.getMonth() - birth.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+        return age;
+    };
+
+    const matchesAgeGroup = (dob: string | null | undefined, group: string): boolean => {
+        if (group === 'All') return true;
+        const age = computeAge(dob);
+        if (age === null) return group === 'Unspecified';
+        if (group === 'Children (0-12)') return age <= 12;
+        if (group === 'Youth (13-24)') return age >= 13 && age <= 24;
+        if (group === 'Young Adults (25-39)') return age >= 25 && age <= 39;
+        if (group === 'Adults (40-59)') return age >= 40 && age <= 59;
+        if (group === 'Seniors (60+)') return age >= 60;
+        return true;
+    };
+
+    const handleImportCsv = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!importFile) return;
+        setIsImporting(true);
+        try {
+            const res = await apiImportParishionersCsv(importFile);
+            setShowImportModal(false);
+            setImportFile(null);
+            setBannerMessage({
+                type: 'success',
+                text: res.message || `Imported ${res.imported} parishioners (${res.skipped} skipped).`,
+            });
+            if (onRefreshState) onRefreshState();
+        } catch (err: any) {
+            setBannerMessage({
+                type: 'error',
+                text: err?.message || 'Unable to import CSV file. Please check the file format.',
+            });
+        } finally {
+            setIsImporting(false);
+        }
+    };
 
     const handleZoneChange = (zone: ZoneType) => {
         setNewZone(zone);
@@ -354,7 +432,14 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         setNewPhone('');
         setNewZone('Zone 1');
         setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
-        setNewMinistry('Altar Server');
+        setNewMinistry('None');
+        setNewDob('');
+        setNewGender('');
+        setNewCivilStatus('');
+        setNewBarangay('');
+        setNewAddress('');
+        setNewMembershipStatus('Active');
+        setNewPrivacyConsent(true);
         setShowAddModal(true);
     };
 
@@ -363,10 +448,16 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         setEditName(p.name);
         setEditZone(p.zone);
         setEditGkk(p.gkk || PARISH_ZONES_AND_GKKS[p.zone]?.[0] || '');
-        setEditMinistry(p.ministry);
+        setEditMinistry(p.ministry || 'None');
         setEditEmail(p.email || '');
         setEditPhone(p.phone || '');
         setEditPin(p.pin || '');
+        setEditDob(p.dateOfBirth || '');
+        setEditGender(p.gender || '');
+        setEditCivilStatus(p.civilStatus || '');
+        setEditBarangay(p.barangay || '');
+        setEditAddress(p.address || '');
+        setEditMembershipStatus(p.membershipStatus || 'Active');
     };
 
     const handleSaveEdit = (e: React.FormEvent) => {
@@ -378,10 +469,16 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             name: editName,
             zone: editZone,
             gkk: editGkk,
-            ministry: editMinistry,
+            ministry: editMinistry || 'None',
             email: editEmail.trim().toLowerCase(),
             phone: editPhone,
             pin: editPin,
+            dateOfBirth: editDob || null,
+            gender: editGender || undefined,
+            civilStatus: editCivilStatus || undefined,
+            barangay: editBarangay || undefined,
+            address: editAddress || undefined,
+            membershipStatus: editMembershipStatus || 'Active',
             ...(emailChanged
                 ? {
                       emailVerificationStatus: 'pending',
@@ -406,7 +503,11 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const filtered = parishioners
         .filter((p) => (selectedZone === 'All' ? true : p.zone === selectedZone))
         .filter((p) => (selectedGkk === 'All' ? true : p.gkk === selectedGkk))
-        .filter((p) => (selectedMinistry === 'All' ? true : p.ministry === selectedMinistry))
+        .filter((p) => (selectedMinistry === 'All' ? true : (p.ministry || 'None') === selectedMinistry))
+        .filter((p) => (barangayFilter === 'All' ? true : (p.barangay || '') === barangayFilter))
+        .filter((p) => (genderFilter === 'All' ? true : (p.gender || '') === genderFilter))
+        .filter((p) => (membershipStatusFilter === 'All' ? true : (p.membershipStatus || 'Active') === membershipStatusFilter))
+        .filter((p) => matchesAgeGroup(p.dateOfBirth, ageGroupFilter))
         .filter((p) => {
             if (statusFilter === 'Active') return p.isActive !== false;
             if (statusFilter === 'Archived') return p.isActive === false;
@@ -417,6 +518,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 ? p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                   p.memberId.toLowerCase().includes(searchQuery.toLowerCase()) ||
                   (p.gkk && p.gkk.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                  (p.barangay && p.barangay.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                  (p.householdName && p.householdName.toLowerCase().includes(searchQuery.toLowerCase())) ||
                   p.phone.includes(searchQuery)
                 : true
         );
@@ -444,10 +547,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             setFormError('GKK Chapel Community is required and cannot be blank.');
             return;
         }
-        if (!newMinistry) {
-            setFormError('Primary Ministry is required and cannot be blank.');
-            return;
-        }
+        // Ministry is OPTIONAL — defaults to 'None' for general parishioners
 
         // 2. 4-digit PIN check (always required, strictly 4 digits)
         if (!cleanPin) {
@@ -492,9 +592,16 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             pin: cleanPin,
             zone: newZone,
             gkk: trimmedGkk,
-            ministry: newMinistry,
+            ministry: newMinistry || 'None',
             email: cleanEmail,
             phone: cleanPhone,
+            dateOfBirth: newDob || null,
+            gender: newGender || undefined,
+            civilStatus: newCivilStatus || undefined,
+            barangay: newBarangay.trim() || undefined,
+            address: newAddress.trim() || undefined,
+            membershipStatus: newMembershipStatus || 'Active',
+            privacyConsentAt: newPrivacyConsent ? new Date().toISOString() : null,
             isActive: true,
             joinDate: new Date().toISOString().split('T')[0],
             emailVerificationStatus: 'pending',
@@ -512,11 +619,21 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             setNewPhone('');
             setNewZone('Zone 1');
             setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
-            setNewMinistry('Altar Server');
+            setNewMinistry('None');
+            setNewDob('');
+            setNewGender('');
+            setNewCivilStatus('');
+            setNewBarangay('');
+            setNewAddress('');
+            setNewMembershipStatus('Active');
             // Clear active filters so the newly registered parishioner immediately displays at the top as Pending Verification
             setSelectedZone('All');
             setSelectedGkk('All');
             setSelectedMinistry('All');
+            setBarangayFilter('All');
+            setAgeGroupFilter('All');
+            setGenderFilter('All');
+            setMembershipStatusFilter('All');
             setStatusFilter('Active');
             setSearchQuery('');
             const isFailed = res && res.verification_status === 'delivery_failed';
@@ -539,27 +656,46 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
     return (
         <div className="space-y-6">
-            {/* Header with Add Button */}
+            {/* Header with Add, Import & Export Buttons */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parishioner Directory &amp; Pastoral Roster
+                        Parishioner Directory &amp; Community Registry
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Official parish registry across 5 pastoral zones &amp; 24 GKK communities &bull; MySQL backed &bull; Real SMTP Email Verification
+                        All registered parishioners (ministry &amp; non-ministry) across 5 zones &amp; 24 GKK communities &bull; RA 10173 Protected
                     </p>
                 </div>
 
-                {canRegister && (
-                    <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all cursor-pointer"
+                <div className="flex flex-wrap items-center gap-2">
+                    <a
+                        href="/api/parish/parishioners/export"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition-all"
                     >
-                        <UserPlus className="size-4" />
-                        <span>Register New Parishioner</span>
-                    </button>
-                )}
+                        <Download className="size-3.5 text-emerald-600" />
+                        <span>Export CSV</span>
+                    </a>
+                    {canRegister && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(true)}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition-all cursor-pointer"
+                            >
+                                <Upload className="size-3.5 text-indigo-600" />
+                                <span>Import CSV</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleOpenAddModal}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all cursor-pointer"
+                            >
+                                <UserPlus className="size-4" />
+                                <span>Register New Parishioner</span>
+                            </button>
+                        </>
+                    )}
+                </div>
             </div>
 
             {/* Notification Banner */}
@@ -684,9 +820,83 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             <option value="All">All Ministries</option>
                             {ministries.map((m) => (
                                 <option key={m} value={m}>
-                                    {m}
+                                    {m === 'None' ? 'General Parishioner (None)' : m}
                                 </option>
                             ))}
+                        </select>
+                    </div>
+
+                    {/* Barangay Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Barangay:
+                        </label>
+                        <select
+                            value={barangayFilter}
+                            onChange={(e) => setBarangayFilter(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[150px] truncate cursor-pointer"
+                        >
+                            <option value="All">All Barangays</option>
+                            {availableBarangays.map((b) => (
+                                <option key={b} value={b}>
+                                    {b}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Age Group Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Age Group:
+                        </label>
+                        <select
+                            value={ageGroupFilter}
+                            onChange={(e) => setAgeGroupFilter(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+                        >
+                            <option value="All">All Ages</option>
+                            <option value="Children (0-12)">Children (0-12)</option>
+                            <option value="Youth (13-24)">Youth (13-24)</option>
+                            <option value="Young Adults (25-39)">Young Adults (25-39)</option>
+                            <option value="Adults (40-59)">Adults (40-59)</option>
+                            <option value="Seniors (60+)">Seniors (60+)</option>
+                            <option value="Unspecified">Unspecified</option>
+                        </select>
+                    </div>
+
+                    {/* Gender Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Gender:
+                        </label>
+                        <select
+                            value={genderFilter}
+                            onChange={(e) => setGenderFilter(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+                        >
+                            <option value="All">All Genders</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Prefer not to say">Prefer not to say</option>
+                        </select>
+                    </div>
+
+                    {/* Membership Status Filter */}
+                    <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                            Membership:
+                        </label>
+                        <select
+                            value={membershipStatusFilter}
+                            onChange={(e) => setMembershipStatusFilter(e.target.value)}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+                        >
+                            <option value="All">All Statuses</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                            <option value="Transferred">Transferred</option>
+                            <option value="Deceased">Deceased</option>
                         </select>
                     </div>
                 </div>
@@ -761,9 +971,21 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 </div>
                                             </td>
                                             <td className="py-3.5 px-4">
-                                                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
-                                                    {p.ministry}
-                                                </span>
+                                                <div className="flex flex-col gap-1 items-start">
+                                                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                                        !p.ministry || p.ministry === 'None'
+                                                            ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                                                            : 'bg-slate-100 text-slate-800'
+                                                    }`}>
+                                                        {!p.ministry || p.ministry === 'None' ? 'General Parishioner' : p.ministry}
+                                                    </span>
+                                                    {p.householdName && (
+                                                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                                                            <Home className="size-2.5 text-amber-600" />
+                                                            {p.householdName}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="py-3.5 px-4 text-slate-600">
                                                 <div>{p.phone}</div>
@@ -819,6 +1041,16 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                             </td>
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                 <div className="flex items-center justify-end gap-1.5">
+                                                    {/* View Full Profile */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setViewingProfile(p)}
+                                                        className="p-1 rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50 transition-colors cursor-pointer"
+                                                        title="View Full Parishioner Profile"
+                                                    >
+                                                        <Eye className="size-3.5" />
+                                                    </button>
+
                                                     {/* View Pass */}
                                                     {canPrintPass && (
                                                         <button
@@ -1078,7 +1310,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Ministry</label>
+                                    <label className="block font-bold text-slate-700 mb-1">Ministry (Optional)</label>
                                     <select
                                         value={editMinistry}
                                         onChange={(e) => setEditMinistry(e.target.value as MinistryType)}
@@ -1086,7 +1318,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     >
                                         {ministries.map((m) => (
                                             <option key={m} value={m}>
-                                                {m}
+                                                {m === 'None' ? 'None (General Parishioner)' : m}
                                             </option>
                                         ))}
                                     </select>
@@ -1102,6 +1334,82 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         className="w-full rounded-xl border border-slate-300 p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
+                                    <input
+                                        type="date"
+                                        value={editDob}
+                                        onChange={(e) => setEditDob(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Gender</label>
+                                    <select
+                                        value={editGender}
+                                        onChange={(e) => setEditGender(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="">Unspecified</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Prefer not to say">Prefer not to say</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Civil Status</label>
+                                    <select
+                                        value={editCivilStatus}
+                                        onChange={(e) => setEditCivilStatus(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="">Unspecified</option>
+                                        <option value="Single">Single</option>
+                                        <option value="Married">Married</option>
+                                        <option value="Widowed">Widowed</option>
+                                        <option value="Separated">Separated</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Barangay</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. Brgy. Tres de Mayo"
+                                        value={editBarangay}
+                                        onChange={(e) => setEditBarangay(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Membership Status</label>
+                                    <select
+                                        value={editMembershipStatus}
+                                        onChange={(e) => setEditMembershipStatus(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="Active">Active</option>
+                                        <option value="Inactive">Inactive</option>
+                                        <option value="Transferred">Transferred</option>
+                                        <option value="Deceased">Deceased</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-bold text-slate-700 mb-1">Complete Address</label>
+                                <input
+                                    type="text"
+                                    placeholder="Purok / Street / House No."
+                                    value={editAddress}
+                                    onChange={(e) => setEditAddress(e.target.value)}
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                />
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1305,13 +1613,12 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="block font-bold text-slate-700">
-                                            Primary Ministry <span className="text-rose-500">*</span>
+                                            Assigned Ministry
                                         </label>
-                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                                        <span className="text-[10px] font-semibold text-emerald-600">Optional</span>
                                     </div>
                                     <select
                                         value={newMinistry}
-                                        required
                                         onChange={(e) => {
                                             setNewMinistry(e.target.value as MinistryType);
                                             if (formError) setFormError(null);
@@ -1320,7 +1627,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     >
                                         {ministries.map((m) => (
                                             <option key={m} value={m}>
-                                                {m}
+                                                {m === 'None' ? 'None (General Parishioner)' : m}
                                             </option>
                                         ))}
                                     </select>
@@ -1443,6 +1750,96 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         Philippine mobile number starting with 09 (11 digits required).
                                     </p>
                                 </div>
+                            </div>
+
+                            {/* Extended Parishioner Profile (Module 1) */}
+                            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    Personal &amp; Residential Profile (Optional)
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
+                                        <input
+                                            type="date"
+                                            value={newDob}
+                                            onChange={(e) => setNewDob(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Gender</label>
+                                        <select
+                                            value={newGender}
+                                            onChange={(e) => setNewGender(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        >
+                                            <option value="">Select...</option>
+                                            <option value="Male">Male</option>
+                                            <option value="Female">Female</option>
+                                            <option value="Prefer not to say">Prefer not to say</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Civil Status</label>
+                                        <select
+                                            value={newCivilStatus}
+                                            onChange={(e) => setNewCivilStatus(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        >
+                                            <option value="">Select...</option>
+                                            <option value="Single">Single</option>
+                                            <option value="Married">Married</option>
+                                            <option value="Widowed">Widowed</option>
+                                            <option value="Separated">Separated</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Barangay</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Brgy. Tres de Mayo"
+                                            value={newBarangay}
+                                            onChange={(e) => setNewBarangay(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Membership Status</label>
+                                        <select
+                                            value={newMembershipStatus}
+                                            onChange={(e) => setNewMembershipStatus(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        >
+                                            <option value="Active">Active</option>
+                                            <option value="Inactive">Inactive</option>
+                                            <option value="Transferred">Transferred</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Complete Residential Address</label>
+                                    <input
+                                        type="text"
+                                        placeholder="House No., Street, Purok, Digos City"
+                                        value={newAddress}
+                                        onChange={(e) => setNewAddress(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                    />
+                                </div>
+                                <label className="flex items-start gap-2 pt-1 cursor-pointer text-[11px] text-slate-600">
+                                    <input
+                                        type="checkbox"
+                                        checked={newPrivacyConsent}
+                                        onChange={(e) => setNewPrivacyConsent(e.target.checked)}
+                                        className="mt-0.5 rounded border-slate-300 text-[#15284b]"
+                                    />
+                                    <span>
+                                        <strong>Data Privacy Consent (RA 10173):</strong> Parishioner consents to Our Lady of Fatima Parish processing this record solely for pastoral administration, sacrament scheduling, and parish communication.
+                                    </span>
+                                </label>
                             </div>
 
                             <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
@@ -1784,6 +2181,171 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 >
                                     <Send className="size-3.5" />
                                     <span>{isCorrecting ? 'Validating & Delivering...' : 'Update & Dispatch Link'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Full Parishioner Profile Modal (Module 1) */}
+            {viewingProfile && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-3">
+                                <div className="size-11 rounded-2xl bg-[#15284b] text-amber-300 flex items-center justify-center font-black text-base font-serif">
+                                    {viewingProfile.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                                </div>
+                                <div>
+                                    <h3 className="font-bold text-slate-900 text-base font-serif">{viewingProfile.name}</h3>
+                                    <p className="text-xs text-slate-500 font-mono">
+                                        {viewingProfile.memberId} &bull; {viewingProfile.membershipStatus || 'Active'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setViewingProfile(null)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Primary Ministry</div>
+                                <div className="font-bold text-slate-900 mt-0.5">
+                                    {!viewingProfile.ministry || viewingProfile.ministry === 'None' ? 'General Parishioner' : viewingProfile.ministry}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Zone &amp; GKK</div>
+                                <div className="font-bold text-slate-900 mt-0.5">
+                                    {viewingProfile.zone} &bull; {viewingProfile.gkk || 'Unassigned'}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Date of Birth / Age</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {viewingProfile.dateOfBirth
+                                        ? `${viewingProfile.dateOfBirth} (${computeAge(viewingProfile.dateOfBirth) ?? '?'} yrs)`
+                                        : 'Not recorded'}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Gender &amp; Civil Status</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {viewingProfile.gender || 'Unspecified'} &bull; {viewingProfile.civilStatus || 'Unspecified'}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Barangay &amp; Address</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {viewingProfile.barangay ? `Brgy. ${viewingProfile.barangay}` : 'Barangay not specified'}
+                                    {viewingProfile.address ? ` — ${viewingProfile.address}` : ''}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Household / Family</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">
+                                    {viewingProfile.householdName
+                                        ? `${viewingProfile.householdName} (${viewingProfile.householdRole || 'Member'})`
+                                        : 'Not linked to a household'}
+                                </div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Registration Date</div>
+                                <div className="font-semibold text-slate-900 mt-0.5">{viewingProfile.joinDate}</div>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Contact &amp; Verification</div>
+                                <div className="font-semibold text-slate-900 mt-0.5 flex flex-wrap items-center justify-between gap-2">
+                                    <span>{viewingProfile.phone} &bull; {viewingProfile.email}</span>
+                                    {renderVerificationBadge(viewingProfile)}
+                                </div>
+                            </div>
+                        </div>
+
+                        {viewingProfile.ministries && viewingProfile.ministries.length > 0 && (
+                            <div className="rounded-xl bg-indigo-50/60 border border-indigo-200 p-3 text-xs">
+                                <div className="text-[10px] font-bold uppercase text-indigo-800 mb-1.5">Active Ministry Memberships</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {viewingProfile.ministries.map((m) => (
+                                        <span key={m} className="rounded-full bg-white border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-900">
+                                            {m}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-[11px] text-slate-500">
+                            <span>
+                                RA 10173 Privacy Consent:{' '}
+                                <strong className="text-slate-700">
+                                    {viewingProfile.privacyConsentAt ? `Recorded (${new Date(viewingProfile.privacyConsentAt).toLocaleDateString()})` : 'Pending'}
+                                </strong>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setViewingProfile(null)}
+                                className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Import Parishioners CSV Modal */}
+            {showImportModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="font-bold text-slate-900 text-base font-serif">Import Parishioners (CSV)</h3>
+                                <p className="text-xs text-slate-500">Bulk upload registered parish members without duplicates</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportModal(false)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X className="size-4.5" />
+                            </button>
+                        </div>
+                        <form onSubmit={handleImportCsv} className="space-y-4 text-xs">
+                            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+                                <div className="font-bold text-slate-800">Expected CSV Columns:</div>
+                                <code className="block font-mono text-[10px] text-indigo-700">
+                                    name, email, phone, zone, gkk, ministry, date_of_birth, gender, civil_status, barangay, address
+                                </code>
+                                <p className="text-slate-500">Existing emails are automatically skipped to prevent duplicate records.</p>
+                            </div>
+                            <input
+                                type="file"
+                                accept=".csv,.txt"
+                                required
+                                onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+                                className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-800 bg-white"
+                            />
+                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportModal(false)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isImporting || !importFile}
+                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white font-bold disabled:opacity-50 cursor-pointer"
+                                >
+                                    {isImporting ? 'Importing...' : 'Upload & Import'}
                                 </button>
                             </div>
                         </form>

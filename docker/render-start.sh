@@ -38,6 +38,8 @@ php artisan route:cache || true
 if [ "${RUN_MIGRATIONS:-true}" = "true" ] && { [ -n "${DB_URL:-}" ] || [ -n "${DB_HOST:-}" ]; }; then
     echo ">>> Running database migrations (${DB_CONNECTION:-pgsql})..."
     php artisan migrate --force --no-interaction
+    echo ">>> Ensuring integrated parish permissions, ministries, and appointment categories..."
+    php artisan db:seed --class=IntegratedParishSeeder --force --no-interaction || true
 fi
 
 # Optionally seed initial roles/parish data ONLY when the users table is completely empty
