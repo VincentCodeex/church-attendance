@@ -52,12 +52,8 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
     const executeAuthSequence = async (queryId: string, queryPin: string) => {
         setLoading(true);
         setErrorMessage('');
-        setProgress(25);
-        setLoadingText('Connecting to Diocesan Sanctuary Database...');
-
-        await new Promise((r) => setTimeout(r, 200));
-        setProgress(60);
-        setLoadingText('Verifying credentials & access permissions...');
+        setProgress(40);
+        setLoadingText('Signing in...');
 
         try {
             const res = await apiLogin(queryId, queryPin);
@@ -70,17 +66,16 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
                     : res.user.role === 'servant'
                     ? 'Servant'
                     : 'Parishioner';
-            setLoadingText(`Authenticated as ${roleLabel} • Welcome, ${res.user.name}`);
+            setLoadingText(`Signed in as ${roleLabel}`);
 
             if (res.state) {
                 saveParishState(res.state);
             }
 
-            await new Promise((r) => setTimeout(r, 450));
             window.location.href = '/dashboard';
         } catch (err: unknown) {
             setLoading(false);
-            setErrorMessage((err as Error).message || 'Authentication failed. Please check your credentials.');
+            setErrorMessage((err as Error).message || 'Invalid credentials. Please try again.');
         }
     };
 
@@ -92,12 +87,12 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
         const pinOrPwd = password.trim();
 
         if (!query) {
-            setErrorMessage('Please enter your parishioner email or administrator username.');
+            setErrorMessage('Enter your email address or username.');
             return;
         }
 
         if (!pinOrPwd) {
-            setErrorMessage('Please enter your 4-digit PIN.');
+            setErrorMessage('Enter your 4-digit PIN or password.');
             return;
         }
 
@@ -106,40 +101,16 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
 
     return (
         <>
-            <Head title="Login • Our Lady of Fatima Parish Attendance System" />
+            <Head title="Sign In • Our Lady of Fatima Parish" />
 
-            {/* FULL VIEWPORT SPLIT LAYOUT */}
-            <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#0b172a] overflow-x-hidden relative font-sans select-none">
-                {/* Liturgical Seasonal Atmosphere */}
-                <LiturgicalAtmosphere season={state.liturgicalSeason} />
-
-                {/* ========================================================================= */}
-                {/* LEFT HERO PANEL: Diocesan Identity, Center-Right Large Crest & Stats      */}
-                {/* ========================================================================= */}
-                <div className="w-full lg:w-[56%] xl:w-[58%] relative overflow-hidden bg-gradient-to-br from-[#06142e] via-[#09224f] to-[#0f3473] text-white flex flex-col justify-between p-4 sm:p-6 md:p-8 lg:p-10 xl:p-12 pb-12 sm:pb-14 lg:pb-10 z-10">
-                    {/* Atmospheric Ambient Glow & Lighting Effects */}
-                    <div
-                        className="pointer-events-none absolute -top-24 -left-24 w-72 sm:w-96 h-72 sm:h-96 rounded-full opacity-30 blur-3xl"
-                        style={{
-                            background: 'radial-gradient(circle, #38bdf8 0%, #1d4ed8 70%, transparent 100%)',
-                        }}
-                    />
-                    <div
-                        className="pointer-events-none absolute bottom-0 right-0 w-80 sm:w-[32rem] h-80 sm:h-[32rem] rounded-full opacity-25 blur-3xl"
-                        style={{
-                            background: 'radial-gradient(circle, #fbbf24 0%, #2563eb 60%, transparent 100%)',
-                        }}
-                    />
-
-                    {/* Subtle Marian Watermark Crest */}
-                    <div className="pointer-events-none absolute -bottom-16 -right-16 opacity-5 select-none hidden lg:block">
-                        <ParishCrest size={400} />
-                    </div>
-
+            {/* CLEAN MINIMALIST SPLIT LAYOUT */}
+            <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#0f2242] overflow-x-hidden relative font-sans">
+                {/* LEFT BRANDING PANEL */}
+                <div className="w-full lg:w-[52%] relative overflow-hidden bg-[#15284b] text-white flex flex-col justify-between p-6 sm:p-10 lg:p-12 z-10">
                     {/* Top Row: Official Diocesan Header */}
-                    <div className="relative z-10 flex items-center justify-between pb-4 sm:pb-5 border-b border-white/10">
-                        <div className="flex items-center gap-2.5 sm:gap-3">
-                            <div className="size-10 sm:size-11 rounded-xl bg-white/95 backdrop-blur-md border border-amber-400/40 p-1 flex items-center justify-center shadow-md shrink-0 overflow-hidden ring-1 ring-white/20">
+                    <div className="relative z-10 flex items-center justify-between pb-4 border-b border-white/10">
+                        <div className="flex items-center gap-3">
+                            <div className="size-10 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
                                 <img
                                     src="/images/diocese-digos-crest.png"
                                     alt="Diocese of Digos Coat of Arms"
@@ -147,94 +118,45 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
                                 />
                             </div>
                             <div className="min-w-0">
-                                <span className="block text-[9px] sm:text-[11px] tracking-widest uppercase font-semibold text-sky-200 truncate">
-                                    Diocese of Digos &bull; Region XI
+                                <span className="block text-[11px] tracking-wider uppercase text-slate-300 truncate">
+                                    Diocese of Digos
                                 </span>
-                                <span className="block text-xs sm:text-sm font-bold tracking-tight text-white uppercase font-serif truncate">
+                                <span className="block text-sm font-bold text-white font-serif truncate">
                                     Our Lady of Fatima Parish
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    {/* Middle Section: Centered Majestic Parish Seal & Liturgical Details */}
-                    <div className="relative z-10 my-auto py-6 sm:py-8 lg:py-10 w-full flex flex-col items-center text-center max-w-2xl mx-auto space-y-5 sm:space-y-6">
-                        {/* Centered Large Majestic Parish Seal */}
-                        <div className="relative group flex items-center justify-center">
-                            {/* Outermost ambient radiant halo */}
-                            <div className="absolute -inset-6 sm:-inset-8 lg:-inset-12 rounded-full bg-gradient-to-tr from-amber-400/30 via-sky-400/40 to-indigo-600/40 blur-2xl sm:blur-3xl opacity-75 group-hover:opacity-100 transition-all duration-700 animate-pulse" />
-
-                            {/* Rotating celestial dashed halo ring */}
-                            <div className="absolute -inset-4 sm:-inset-6 rounded-full border border-dashed border-amber-400/40 animate-[spin_40s_linear_infinite]" />
-
-                            {/* Secondary golden glow ring */}
-                            <div className="absolute -inset-2 sm:-inset-3 rounded-full border border-amber-300/30 animate-pulse" />
-
-                            {/* Main Medallion Container with Big Seal (Responsive sizing for mobile, tablet, desktop) */}
-                            <div className="relative p-3 sm:p-4 lg:p-5 rounded-full bg-gradient-to-b from-[#0a234d] to-[#06142e] border-2 border-amber-400/60 shadow-2xl backdrop-blur-xl ring-4 sm:ring-8 ring-white/10 group-hover:scale-105 transition-transform duration-500 animate-parish-float">
-                                <div className="hidden lg:block">
-                                    <ParishCrest size={190} showGlow className="drop-shadow-2xl" />
-                                </div>
-                                <div className="hidden sm:block lg:hidden">
-                                    <ParishCrest size={150} showGlow className="drop-shadow-xl" />
-                                </div>
-                                <div className="block sm:hidden">
-                                    <ParishCrest size={120} showGlow className="drop-shadow-lg" />
-                                </div>
-                            </div>
+                    {/* Centered Dignified Parish Crest */}
+                    <div className="relative z-10 my-auto py-8 w-full flex flex-col items-center text-center max-w-md mx-auto space-y-5">
+                        <div className="p-4 rounded-full bg-[#0f203d] border border-amber-400/40 shadow-lg">
+                            <ParishCrest size={150} />
                         </div>
-
-                        {/* Centered Parish Title */}
-                        <div className="max-w-xl mx-auto">
-                            <h1 className="font-serif text-lg sm:text-xl lg:text-2xl font-bold tracking-widest text-sky-200 uppercase">
+                        <div className="space-y-1.5">
+                            <h1 className="font-serif text-xl sm:text-2xl font-bold text-white">
                                 Our Lady of Fatima Parish
                             </h1>
+                            <p className="text-xs text-slate-300">
+                                Parish Management &amp; Attendance System
+                            </p>
                         </div>
                     </div>
 
-
-                    {/* Desktop S-Curve Wave Separator (Seamless fluid transition to right side) */}
-                    <div className="hidden lg:block absolute top-0 -right-[1px] bottom-0 w-16 xl:w-24 pointer-events-none z-20">
-                        <svg
-                            className="h-full w-full fill-white"
-                            viewBox="0 0 100 1000"
-                            preserveAspectRatio="none"
-                            aria-hidden="true"
-                        >
-                            <path d="M0,0 C60,180 90,320 60,500 C30,680 70,820 100,1000 L100,0 Z" />
-                        </svg>
-                    </div>
-
-                    {/* Mobile Horizontal Wave Divider (Stacks cleanly on phones/tablets) */}
-                    <div className="block lg:hidden absolute bottom-0 left-0 right-0 h-8 pointer-events-none z-20 overflow-hidden leading-none">
-                        <svg
-                            className="w-full h-full fill-white"
-                            viewBox="0 0 1200 120"
-                            preserveAspectRatio="none"
-                            aria-hidden="true"
-                        >
-                            <path d="M0,0 C150,90 350,-40 500,60 C650,140 900,10 1200,80 L1200,120 L0,120 Z" />
-                        </svg>
+                    <div className="relative z-10 text-center lg:text-left text-[11px] text-slate-400">
+                        Digos City, Davao del Sur
                     </div>
                 </div>
 
-                {/* ========================================================================= */}
-                {/* RIGHT PANEL: Modern High-Contrast Sign In Form & Instant Profile Entry    */}
-                {/* ========================================================================= */}
-                <div className="w-full lg:w-[44%] xl:w-[42%] bg-white flex flex-col justify-between p-6 sm:p-10 md:p-12 lg:p-14 xl:p-16 relative z-20">
-                    <div className="max-w-md w-full mx-auto my-auto space-y-7 sm:space-y-8">
-
-                        {/* Login Header (Clean, logo erased, refined typography) */}
-                        <div className="space-y-2">
-                            <div className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200/70 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-800 shadow-2xs">
-                                <span className="size-1.5 rounded-full bg-sky-500" />
-                                <span>Parish Administration</span>
-                            </div>
-                            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-serif pt-1">
-                                Login
+                {/* RIGHT PANEL: Clean Minimalist Sign In Form */}
+                <div className="w-full lg:w-[48%] bg-white flex flex-col justify-between p-6 sm:p-10 md:p-14 relative z-20">
+                    <div className="max-w-sm w-full mx-auto my-auto space-y-6">
+                        <div className="space-y-1">
+                            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight font-serif">
+                                Sign in
                             </h2>
-                            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                                Enter your credentials to access the Parish Attendance &amp; Ministry System.
+                            <p className="text-xs text-slate-500">
+                                Enter your email or username and 4-digit PIN.
                             </p>
                         </div>
 

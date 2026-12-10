@@ -13,6 +13,8 @@ import {
     Ban,
 } from 'lucide-react';
 import { AppointmentRecord, AppointmentTypeRecord } from '@/types/parish';
+import { isNotBlank, isValidPhPhone, sanitizeDigits, todayIsoDate } from '@/lib/validation';
+import { PaginationBar } from '@/components/parish/pagination-bar';
 import {
     apiAppointmentSelfAction,
     apiBlockAppointmentSlot,
@@ -34,6 +36,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
     const [loading, setLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState('All');
     const [periodFilter, setPeriodFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 10;
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     // Request Appointment Modal (Parishioner & Admin)
@@ -101,19 +105,32 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
 
     const handleSubmitBooking = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFeedback(null);
+        if (!selectedDate || selectedDate < todayIsoDate()) {
+            setFeedback({ type: 'error', text: 'Please select today or a future date.' });
+            return;
+        }
         if (!selectedTime) {
             setFeedback({ type: 'error', text: 'Please select an available time slot.' });
             return;
         }
+        if (!isNotBlank(details)) {
+            setFeedback({ type: 'error', text: 'Please enter the appointment details or purpose.' });
+            return;
+        }
+        const cleanPhone = sanitizeDigits(phone, 11);
+        if (cleanPhone && !isValidPhPhone(cleanPhone)) {
+            setFeedback({ type: 'error', text: 'Contact phone must be an 11-digit Philippine mobile number starting with 09.' });
+            return;
+        }
         setSubmitting(true);
-        setFeedback(null);
         try {
             const fd = new FormData();
             fd.append('appointment_type_id', String(selectedTypeId));
             fd.append('appointment_date', selectedDate);
             fd.append('start_time', selectedTime);
             fd.append('details', details.trim());
-            if (phone.trim()) fd.append('requester_phone', phone.trim());
+            if (cleanPhone) fd.append('requester_phone', cleanPhone);
             if (docFile) fd.append('document', docFile);
 
             const res = await apiCreateAppointment(fd);
@@ -166,9 +183,12 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
 
     const handleBlockSlot = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!blockDate) return;
+        if (!blockDate || blockDate < todayIsoDate()) {
+            setFeedback({ type: 'error', text: 'Select today or a future date to block.' });
+            return;
+        }
         try {
-            await apiBlockAppointmentSlot({ specific_date: blockDate, start_time: blockTime, notes: blockNotes });
+            await apiBlockAppointmentSlot({ specific_date: blockDate, start_time: blockTime, notes: blockNotes.trim() });
             setFeedback({ type: 'success', text: `Blocked ${blockDate} (${blockTime}).` });
             setBlockDate('');
             setBlockNotes('');
@@ -177,7 +197,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
         }
     };
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayIsoDate();
     const filtered = appointments.filter((a) => {
         if (statusFilter !== 'All' && a.status !== statusFilter) return false;
         if (periodFilter === 'today') return a.appointment_date === todayStr;
@@ -211,17 +231,19 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
 
     const selectedTypeObj = types.find((t) => t.id === selectedTypeId);
 
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedAppointments = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Office Appointment System
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Appointments
                     </h2>
                     <p className="text-xs text-slate-500">
-                        {canManage
-                            ? 'Approve, reschedule, or manage Baptism, Wedding, Funeral, Blessing & Parish Consultation schedules'
-                            : 'Request an appointment with the Parish Office — appointments become confirmed upon staff approval'}
+                        {filtered.length} {canManage ? 'requests' : 'appointments'}
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -319,7 +341,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {filtered.map((a) => (
+                    {paginatedAppointments.map((a) => (
                         <div key={a.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                                 <div className="space-y-1">
@@ -393,6 +415,12 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
                             </div>
                         </div>
                     ))}
+                    <PaginationBar
+                        currentPage={safePage}
+                        totalItems={filtered.length}
+                        pageSize={pageSize}
+                        onPageChange={setCurrentPage}
+                    />
                 </div>
             )}
 
@@ -443,11 +471,13 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
                                 <div>
                                     <label className="block font-bold text-slate-700 mb-1">Contact Phone</label>
                                     <input
-                                        type="text"
+                                        type="tel"
+                                        inputMode="numeric"
+                                        maxLength={11}
                                         value={phone}
-                                        onChange={(e) => setPhone(e.target.value)}
+                                        onChange={(e) => setPhone(sanitizeDigits(e.target.value, 11))}
                                         placeholder="09171234567"
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2"
+                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
                                     />
                                 </div>
                             </div>
@@ -620,7 +650,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
                                 <Ban className="size-3 text-rose-600" /> Block Unavailable Date / Time Slot
                             </div>
                             <div className="grid grid-cols-2 gap-2">
-                                <input type="date" required value={blockDate} onChange={(e) => setBlockDate(e.target.value)} className="rounded-xl border border-slate-300 px-3 py-2" />
+                                <input type="date" required min={todayStr} value={blockDate} onChange={(e) => setBlockDate(e.target.value)} className="rounded-xl border border-slate-300 px-3 py-2" />
                                 <select value={blockTime} onChange={(e) => setBlockTime(e.target.value)} className="rounded-xl border border-slate-300 px-3 py-2 bg-white">
                                     <option value="ALL">Entire Day</option>
                                     {['08:30', '09:30', '10:30', '13:30', '14:30', '15:30', '16:30'].map((t) => (

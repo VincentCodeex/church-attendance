@@ -13,6 +13,8 @@ import {
     Trash2,
 } from 'lucide-react';
 import { ParishEventRecord } from '@/types/parish';
+import { isNotBlank, todayIsoDate } from '@/lib/validation';
+import { PaginationBar } from '@/components/parish/pagination-bar';
 import {
     apiCancelParishEventRegistration,
     apiCreateParishEvent,
@@ -32,6 +34,8 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
     const [currentMonth, setCurrentMonth] = useState(() => new Date());
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 8;
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     // Create Event Modal
@@ -70,6 +74,31 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
 
     const handleCreateEvent = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFeedback(null);
+        const timeRegex = /^\d{1,2}:\d{2}(\s?(AM|PM))?$/i;
+        if (!isNotBlank(title) || title.trim().length < 3) {
+            setFeedback({ type: 'error', text: 'Event title must be at least 3 characters.' });
+            return;
+        }
+        if (!eventDate) {
+            setFeedback({ type: 'error', text: 'Please select a valid event date.' });
+            return;
+        }
+        if (!timeRegex.test(startTime.trim())) {
+            setFeedback({ type: 'error', text: 'Start time must use HH:MM or HH:MM AM/PM format.' });
+            return;
+        }
+        if (endTime.trim() && !timeRegex.test(endTime.trim())) {
+            setFeedback({ type: 'error', text: 'End time must use HH:MM or HH:MM AM/PM format.' });
+            return;
+        }
+        if (maxParticipants !== '') {
+            const cap = Number(maxParticipants);
+            if (!Number.isInteger(cap) || cap < 1 || cap > 5000) {
+                setFeedback({ type: 'error', text: 'Max participants must be a whole number between 1 and 5,000.' });
+                return;
+            }
+        }
         setSaving(true);
         try {
             const res = await apiCreateParishEvent({
@@ -127,16 +156,19 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
 
     const monthLabel = currentMonth.toLocaleString('en-US', { month: 'long', year: 'numeric' });
     const formatDateKey = (day: number) => `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const totalPages = Math.max(1, Math.ceil(events.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedEvents = events.slice((safePage - 1) * pageSize, safePage * pageSize);
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Events &amp; Liturgical Calendar
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Events &amp; Calendar
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Unified schedule of Holy Masses, Fiesta, Recollections, Seminars, Youth Activities &amp; Parish Outreach
+                        {events.length} parish events &bull; {masses.length} scheduled Masses
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -248,8 +280,9 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
                     <p className="text-sm font-bold text-slate-700">No parish events scheduled yet</p>
                 </div>
             ) : (
+                <div className="space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {events.map((ev) => (
+                    {paginatedEvents.map((ev) => (
                         <div key={ev.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -310,6 +343,13 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
                         </div>
                     ))}
                 </div>
+                <PaginationBar
+                    currentPage={safePage}
+                    totalItems={events.length}
+                    pageSize={pageSize}
+                    onPageChange={setCurrentPage}
+                />
+                </div>
             )}
 
             {/* Create Event Modal */}
@@ -336,7 +376,7 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
                                 </div>
                                 <div>
                                     <label className="block font-bold text-slate-700 mb-1">Date *</label>
-                                    <input type="date" required value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                                    <input type="date" required min={todayIsoDate()} value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
@@ -392,6 +432,7 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
                                 <input
                                     type="number"
                                     min={1}
+                                    max={5000}
                                     placeholder="Max cap (optional)"
                                     value={maxParticipants}
                                     onChange={(e) => setMaxParticipants(e.target.value)}

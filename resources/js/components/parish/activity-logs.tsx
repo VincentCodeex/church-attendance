@@ -56,40 +56,28 @@ export const ActivityLogs: React.FC<ActivityLogsProps> = ({ logs, onRefresh }) =
     }, [filtered, currentPage]);
 
     return (
-        <div className="space-y-6">
-            {/* Header & Breadcrumbs */}
-            <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    <span>Dashboard</span>
-                    <ChevronRight className="size-3 text-slate-400" />
-                    <span>Security &amp; Audit</span>
-                    <ChevronRight className="size-3 text-slate-400" />
-                    <span className="text-amber-600 font-bold">Activity Logs</span>
+        <div className="space-y-5">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 className="text-lg font-bold text-slate-900 font-serif">
+                        Activity Logs
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                        {logs.length} recorded audit entries
+                    </p>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                            AUDIT &amp; SECURITY TRAIL
-                        </span>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
-                            System Activity Logs
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Real-time immutable audit records of all logins, member updates, attendance check-ins, and permission changes.
-                        </p>
-                    </div>
 
-                    {onRefresh && (
-                        <button
-                            type="button"
-                            onClick={onRefresh}
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-xs"
-                        >
-                            <RefreshCw className="size-3.5 text-slate-500" />
-                            <span>Refresh Logs</span>
-                        </button>
-                    )}
-                </div>
+                {onRefresh && (
+                    <button
+                        type="button"
+                        onClick={onRefresh}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-2xs"
+                    >
+                        <RefreshCw className="size-3.5 text-slate-500" />
+                        <span>Refresh</span>
+                    </button>
+                )}
             </div>
 
             {/* Top Stat Cards */}

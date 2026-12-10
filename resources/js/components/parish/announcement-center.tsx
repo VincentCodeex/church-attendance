@@ -15,6 +15,8 @@ import {
     Eye,
 } from 'lucide-react';
 import { AnnouncementRecord } from '@/types/parish';
+import { isNotBlank } from '@/lib/validation';
+import { PaginationBar } from '@/components/parish/pagination-bar';
 import {
     apiCreateAnnouncement,
     apiDeleteAnnouncement,
@@ -34,6 +36,8 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
     const [loading, setLoading] = useState(true);
     const [categoryFilter, setCategoryFilter] = useState('All');
     const [statusFilter, setStatusFilter] = useState('All');
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 8;
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     // Composer Modal
@@ -76,8 +80,20 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSaving(true);
         setFeedback(null);
+        if (!isNotBlank(title) || title.trim().length < 3) {
+            setFeedback({ type: 'error', text: 'Title must be at least 3 characters.' });
+            return;
+        }
+        if (!isNotBlank(content) || content.trim().length < 5) {
+            setFeedback({ type: 'error', text: 'Announcement content must be at least 5 characters.' });
+            return;
+        }
+        if (publishedAt && expiresAt && expiresAt < publishedAt) {
+            setFeedback({ type: 'error', text: 'Expiration date must be on or after the publish date.' });
+            return;
+        }
+        setSaving(true);
         try {
             const fd = new FormData();
             fd.append('title', title.trim());
@@ -131,22 +147,26 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
         await loadData();
     };
 
+    const totalPages = Math.max(1, Math.ceil(announcements.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedAnnouncements = announcements.slice((safePage - 1) * pageSize, safePage * pageSize);
+
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <div className="flex items-center gap-2">
-                        <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                            Parish Announcement &amp; Information Center
+                        <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                            Announcements
                         </h2>
                         {unreadCount > 0 && (
-                            <span className="rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-[10px] font-extrabold">
+                            <span className="rounded-full bg-rose-600 text-white px-2 py-0.5 text-[10px] font-semibold">
                                 {unreadCount} unread
                             </span>
                         )}
                     </div>
                     <p className="text-xs text-slate-500">
-                        Official parish bulletins, Mass schedule advisories, feast days, sacramental notices &amp; urgent alerts
+                        {announcements.length} bulletins
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -229,7 +249,7 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                 </div>
             ) : (
                 <div className="space-y-4">
-                    {announcements.map((a) => (
+                    {paginatedAnnouncements.map((a) => (
                         <div
                             key={a.id}
                             onClick={() => handleMarkRead(a)}
@@ -331,6 +351,12 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                             )}
                         </div>
                     ))}
+                    <PaginationBar
+                        currentPage={safePage}
+                        totalItems={announcements.length}
+                        pageSize={pageSize}
+                        onPageChange={setCurrentPage}
+                    />
                 </div>
             )}
 

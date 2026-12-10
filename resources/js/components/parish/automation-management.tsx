@@ -39,6 +39,7 @@ import {
     EmailLogRecord,
     MinistryType,
 } from '@/types/parish';
+import { isValidEmail, isValidPersonName } from '@/lib/validation';
 import {
     apiGetAutomationOverview,
     apiUpdateAutomationSettings,
@@ -339,15 +340,28 @@ export const AutomationManagement: React.FC<AutomationManagementProps> = ({ canM
     // Save Recipient
     const handleSaveRecipient = async (e: React.FormEvent) => {
         e.preventDefault();
-        setActionLoading(true);
         setFeedback(null);
+        if (!isValidPersonName(recipientFormData.name)) {
+            setFeedback({ type: 'error', message: 'Recipient name must contain letters and valid name punctuation only.' });
+            return;
+        }
+        if (!isValidEmail(recipientFormData.email)) {
+            setFeedback({ type: 'error', message: 'Please enter a valid recipient email address.' });
+            return;
+        }
+        setActionLoading(true);
         try {
+            const cleaned = {
+                ...recipientFormData,
+                name: recipientFormData.name.trim(),
+                email: recipientFormData.email.trim(),
+            };
             if (editingRecipient) {
-                await apiUpdateAutomationRecipient(editingRecipient.id, recipientFormData);
-                setFeedback({ type: 'success', message: `Recipient '${recipientFormData.name}' updated successfully.` });
+                await apiUpdateAutomationRecipient(editingRecipient.id, cleaned);
+                setFeedback({ type: 'success', message: `Recipient '${cleaned.name}' updated successfully.` });
             } else {
-                await apiStoreAutomationRecipient(recipientFormData);
-                setFeedback({ type: 'success', message: `Recipient '${recipientFormData.name}' added successfully.` });
+                await apiStoreAutomationRecipient(cleaned);
+                setFeedback({ type: 'success', message: `Recipient '${cleaned.name}' added successfully.` });
             }
             setShowRecipientModal(false);
             await loadRecipients();
@@ -377,21 +391,13 @@ export const AutomationManagement: React.FC<AutomationManagementProps> = ({ canM
 
     return (
         <div className="space-y-6">
-            {/* Header & Section Title */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div>
-                    <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md">
-                            SANCTUARY ENGINE
-                        </span>
-                        <span className="text-xs font-semibold text-slate-500">Asia/Manila Timezone</span>
-                    </div>
-                    <h2 className="text-2xl font-bold text-slate-900 font-serif tracking-tight mt-1 flex items-center gap-2.5">
-                        <Activity className="size-6 text-amber-600" />
-                        AUTOMATION &amp; EMAIL MANAGEMENT
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Automation &amp; Email
                     </h2>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                        Automated attendance summaries, daily/weekly/monthly reports, Gmail SMTP dispatch, and liturgical activity reminders.
+                    <p className="text-xs text-slate-500">
+                        Scheduled reports &amp; delivery logs &bull; Asia/Manila
                     </p>
                 </div>
 

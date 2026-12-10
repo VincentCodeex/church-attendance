@@ -16,6 +16,8 @@ import {
     Edit2,
 } from 'lucide-react';
 import { HouseholdRecord, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
+import { isValidFamilyName, isValidPhPhone, sanitizeDigits, sanitizeFamilyName } from '@/lib/validation';
+import { PaginationBar } from '@/components/parish/pagination-bar';
 import {
     apiAddHouseholdMember,
     apiCreateHousehold,
@@ -41,6 +43,8 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
     const [search, setSearch] = useState('');
     const [zoneFilter, setZoneFilter] = useState('All');
     const [barangayFilter, setBarangayFilter] = useState('All');
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 8;
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     // Create / Edit Modal
@@ -109,8 +113,19 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
 
     const handleSaveHousehold = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSaving(true);
         setFeedback(null);
+
+        if (!isValidFamilyName(familyName)) {
+            setFeedback({ type: 'error', text: 'Household name must contain letters and valid name punctuation only.' });
+            return;
+        }
+        const cleanPhone = sanitizeDigits(contactNumber, 11);
+        if (cleanPhone && !isValidPhPhone(cleanPhone)) {
+            setFeedback({ type: 'error', text: 'Contact number must be an 11-digit Philippine mobile number starting with 09.' });
+            return;
+        }
+
+        setSaving(true);
         try {
             const payload = {
                 family_name: familyName.trim(),
@@ -119,7 +134,7 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
                 barangay: barangay.trim(),
                 zone,
                 gkk,
-                contact_number: contactNumber.trim(),
+                contact_number: cleanPhone,
                 notes: notes.trim(),
                 member_ids: selectedMemberIds,
             };
@@ -206,17 +221,20 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
     });
 
     const totalLinkedMembers = households.reduce((acc, h) => acc + h.members_count, 0);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedHouseholds = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Household &amp; Family Registry
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Households
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Organize parishioners into family households without duplicating personal records &bull; RA 10173 Protected
+                        {households.length} households &bull; {totalLinkedMembers} linked members
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -330,8 +348,9 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
                     </p>
                 </div>
             ) : (
+                <div className="space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {filtered.map((h) => (
+                    {paginatedHouseholds.map((h) => (
                         <div key={h.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
                             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                                 <div className="flex items-start gap-3">
@@ -437,6 +456,13 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
                         </div>
                     ))}
                 </div>
+                <PaginationBar
+                    currentPage={safePage}
+                    totalItems={filtered.length}
+                    pageSize={pageSize}
+                    onPageChange={setCurrentPage}
+                />
+                </div>
             )}
 
             {/* Create/Edit Household Modal */}
@@ -458,7 +484,7 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
                                     type="text"
                                     required
                                     value={familyName}
-                                    onChange={(e) => setFamilyName(e.target.value)}
+                                    onChange={(e) => setFamilyName(sanitizeFamilyName(e.target.value))}
                                     placeholder="e.g. Dela Cruz Family"
                                     className="w-full rounded-xl border border-slate-300 px-3 py-2"
                                 />
@@ -492,11 +518,13 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
                                 <div>
                                     <label className="block font-bold text-slate-700 mb-1">Contact Number</label>
                                     <input
-                                        type="text"
+                                        type="tel"
+                                        inputMode="numeric"
+                                        maxLength={11}
                                         value={contactNumber}
-                                        onChange={(e) => setContactNumber(e.target.value)}
+                                        onChange={(e) => setContactNumber(sanitizeDigits(e.target.value, 11))}
                                         placeholder="09171234567"
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2"
+                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
                                     />
                                 </div>
                             </div>

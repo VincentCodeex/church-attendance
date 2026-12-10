@@ -74,8 +74,8 @@ export default function PublicAnnouncementsPage({
                             <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-amber-400">
                                 {diocese} &bull; {liturgicalSeason}
                             </div>
-                            <h1 className="text-xl sm:text-2xl font-black font-serif tracking-tight">{parishName}</h1>
-                            <p className="text-xs text-slate-300">Public Parish Information Center &amp; Mass Schedules</p>
+                            <h1 className="text-xl sm:text-2xl font-bold font-serif tracking-tight">{parishName}</h1>
+                            <p className="text-xs text-slate-300">Parish Bulletin &amp; Mass Schedules</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2.5">

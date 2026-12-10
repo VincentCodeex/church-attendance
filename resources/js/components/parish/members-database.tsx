@@ -36,6 +36,17 @@ import {
     Calendar,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
+import { PaginationBar } from '@/components/parish/pagination-bar';
+import {
+    isValidDob,
+    isValidGmail,
+    isValidPersonName,
+    isValidPhPhone,
+    isValidPin,
+    sanitizeDigits,
+    sanitizePersonName,
+    todayIsoDate,
+} from '@/lib/validation';
 import { MinistryType, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
 import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVerifyCode, apiImportParishionersCsv } from '@/lib/parish-api';
 
@@ -96,7 +107,10 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [isImporting, setIsImporting] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingMember, setEditingMember] = useState<Parishioner | null>(null);
+    const [editFormError, setEditFormError] = useState<string | null>(null);
     const [deletingMember, setDeletingMember] = useState<Parishioner | null>(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 10;
 
     // Permissions check
     const canRegister =
@@ -463,21 +477,49 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const handleSaveEdit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingMember) return;
-        const emailChanged = editEmail.trim().toLowerCase() !== (editingMember.email || '').toLowerCase();
+        setEditFormError(null);
+
+        const cleanName = editName.trim();
+        const cleanPin = sanitizeDigits(editPin, 4);
+        const cleanPhone = sanitizeDigits(editPhone, 11);
+        const cleanEmail = editEmail.trim().toLowerCase();
+
+        if (!isValidPersonName(cleanName)) {
+            setEditFormError('Full name must contain letters and valid name punctuation only (no numbers or symbols).');
+            return;
+        }
+        if (!isValidPin(cleanPin)) {
+            setEditFormError('Kiosk PIN must be exactly 4 numeric digits.');
+            return;
+        }
+        if (cleanPhone && !isValidPhPhone(cleanPhone)) {
+            setEditFormError('Phone number must be 11 digits starting with 09.');
+            return;
+        }
+        if (cleanEmail && !isValidGmail(cleanEmail)) {
+            setEditFormError('Email must be a valid @gmail.com address.');
+            return;
+        }
+        if (editDob && !isValidDob(editDob)) {
+            setEditFormError('Date of birth cannot be in the future.');
+            return;
+        }
+
+        const emailChanged = cleanEmail !== (editingMember.email || '').toLowerCase();
         const updated: Parishioner = {
             ...editingMember,
-            name: editName,
+            name: cleanName,
             zone: editZone,
             gkk: editGkk,
             ministry: editMinistry || 'None',
-            email: editEmail.trim().toLowerCase(),
-            phone: editPhone,
-            pin: editPin,
+            email: cleanEmail,
+            phone: cleanPhone,
+            pin: cleanPin,
             dateOfBirth: editDob || null,
             gender: editGender || undefined,
             civilStatus: editCivilStatus || undefined,
-            barangay: editBarangay || undefined,
-            address: editAddress || undefined,
+            barangay: editBarangay.trim() || undefined,
+            address: editAddress.trim() || undefined,
             membershipStatus: editMembershipStatus || 'Active',
             ...(emailChanged
                 ? {
@@ -492,10 +534,11 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         };
         onUpdateParishioner(updated);
         setEditingMember(null);
+        setEditFormError(null);
         if (emailChanged) {
             setBannerMessage({
                 type: 'info',
-                text: `Parishioner email updated to ${editEmail}. Verification reset to Pending and fresh verification link dispatched.`,
+                text: `Email updated to ${cleanEmail}. Verification reset to Pending.`,
             });
         }
     };
@@ -534,9 +577,17 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         const cleanPhone = newPhone.replace(/\D/g, '');
         const cleanEmail = newEmail.trim().toLowerCase();
 
-        // 1. No blank fields check
+        // 1. Valid person name & required fields check
         if (!trimmedName) {
-            setFormError('Full Name is required and cannot be blank.');
+            setFormError('Full Name is required.');
+            return;
+        }
+        if (!isValidPersonName(trimmedName)) {
+            setFormError('Full Name must contain letters and valid punctuation only (no numbers or symbols).');
+            return;
+        }
+        if (newDob && !isValidDob(newDob)) {
+            setFormError('Date of birth must be a valid past date (after 1900).');
             return;
         }
         if (!newZone) {
@@ -654,16 +705,20 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         window.print();
     };
 
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedFiltered = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {/* Header with Add, Import & Export Buttons */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parishioner Directory &amp; Community Registry
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Parishioners
                     </h2>
                     <p className="text-xs text-slate-500">
-                        All registered parishioners (ministry &amp; non-ministry) across 5 zones &amp; 24 GKK communities &bull; RA 10173 Protected
+                        {parishioners.length} registered ({parishioners.filter((p) => p.isActive !== false).length} active)
                     </p>
                 </div>
 
@@ -941,7 +996,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     </td>
                                 </tr>
                             ) : (
-                                filtered.map((p) => {
+                                paginatedFiltered.map((p) => {
                                     const isActive = p.isActive !== false;
 
                                     return (
@@ -1129,12 +1184,13 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                     </table>
                 </div>
 
-                <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
-                    <span>
-                        Total Registered: <strong>{parishioners.length}</strong> parishioners ({parishioners.filter((p) => p.isActive !== false).length} Active, {parishioners.filter((p) => p.isActive === false).length} Archived)
-                    </span>
-                    <span>Diocese of Digos &bull; Our Lady of Fatima Parish</span>
-                </div>
+                <PaginationBar
+                    currentPage={safePage}
+                    totalItems={filtered.length}
+                    pageSize={pageSize}
+                    onPageChange={setCurrentPage}
+                    itemLabel="parishioners"
+                />
             </div>
 
             {/* Official ID Pass Modal */}
@@ -1261,13 +1317,19 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         </div>
 
                         <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+                            {editFormError && (
+                                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 flex items-center gap-2">
+                                    <AlertCircle className="size-4 shrink-0 text-rose-600" />
+                                    <span>{editFormError}</span>
+                                </div>
+                            )}
                             <div>
                                 <label className="block font-bold text-slate-700 mb-1">Full Name</label>
                                 <input
                                     type="text"
                                     required
                                     value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
+                                    onChange={(e) => setEditName(sanitizePersonName(e.target.value))}
                                     className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                 />
                             </div>
@@ -1328,9 +1390,10 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     <label className="block font-bold text-slate-700 mb-1">Kiosk PIN (4 Digits)</label>
                                     <input
                                         type="text"
+                                        inputMode="numeric"
                                         maxLength={4}
                                         value={editPin}
-                                        onChange={(e) => setEditPin(e.target.value)}
+                                        onChange={(e) => setEditPin(sanitizeDigits(e.target.value, 4))}
                                         className="w-full rounded-xl border border-slate-300 p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
@@ -1341,6 +1404,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
                                     <input
                                         type="date"
+                                        min="1900-01-01"
+                                        max={todayIsoDate()}
                                         value={editDob}
                                         onChange={(e) => setEditDob(e.target.value)}
                                         className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
@@ -1424,12 +1489,14 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
 
                                 <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                                    <label className="block font-bold text-slate-700 mb-1">Phone (11 Digits)</label>
                                     <input
-                                        type="text"
+                                        type="tel"
+                                        inputMode="numeric"
+                                        maxLength={11}
                                         value={editPhone}
-                                        onChange={(e) => setEditPhone(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                        onChange={(e) => setEditPhone(sanitizeDigits(e.target.value, 11))}
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                     />
                                 </div>
                             </div>
@@ -1553,7 +1620,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     placeholder="e.g. Maria Teresa Santos"
                                     value={newName}
                                     onChange={(e) => {
-                                        setNewName(e.target.value);
+                                        setNewName(sanitizePersonName(e.target.value));
                                         if (formError) setFormError(null);
                                     }}
                                     className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
@@ -1762,6 +1829,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
                                         <input
                                             type="date"
+                                            min="1900-01-01"
+                                            max={todayIsoDate()}
                                             value={newDob}
                                             onChange={(e) => setNewDob(e.target.value)}
                                             className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"

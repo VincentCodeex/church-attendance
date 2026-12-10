@@ -89,11 +89,11 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
             {/* Header & Export Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Weekly Pastoral Bulletin & Attendance Analytics
+                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                        Attendance Reports
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Sanctuary compliance, punctuality index, and zone attendance metrics &bull; Diocese of Digos
+                        {totalAttendances} recorded check-ins
                     </p>
                 </div>
 

@@ -147,9 +147,12 @@ class AppointmentController extends Controller
         }
 
         $validated = $request->validate([
-            'specific_date' => 'required|date_format:Y-m-d',
-            'start_time' => 'required|string|max:10',
+            'specific_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'start_time' => ['required', 'string', 'regex:/^(ALL|\d{2}:\d{2})$/'],
             'notes' => 'nullable|string|max:255',
+        ], [
+            'specific_date.after_or_equal' => 'Cannot block a past date.',
+            'start_time.regex' => 'Time slot must be in HH:MM format or ALL.',
         ]);
 
         $slot = AppointmentSlot::create([
@@ -222,13 +225,25 @@ class AppointmentController extends Controller
             abort(401, 'Unauthenticated');
         }
 
+        $request->merge([
+            'details' => trim((string) $request->input('details', '')),
+            'requester_phone' => $request->filled('requester_phone')
+                ? preg_replace('/[^\d]/', '', (string) $request->input('requester_phone'))
+                : null,
+        ]);
+
         $validated = $request->validate([
             'appointment_type_id' => 'required|integer|exists:appointment_types,id',
             'appointment_date' => 'required|date_format:Y-m-d|after_or_equal:today',
-            'start_time' => 'required|string|max:10',
+            'start_time' => 'required|date_format:H:i',
             'details' => 'required|string|min:5|max:2000',
-            'requester_phone' => 'nullable|string|max:30',
+            'requester_phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
             'document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
+        ], [
+            'appointment_date.after_or_equal' => 'Appointment date must be today or a future date.',
+            'start_time.date_format' => 'Appointment time must use a valid 24-hour HH:MM slot.',
+            'details.min' => 'Please provide at least 5 characters describing your appointment request.',
+            'requester_phone.regex' => 'Contact phone must be an 11-digit Philippine mobile number starting with 09.',
         ]);
 
         $type = AppointmentType::findOrFail($validated['appointment_type_id']);

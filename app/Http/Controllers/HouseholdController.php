@@ -88,17 +88,28 @@ class HouseholdController extends Controller
     {
         $this->authorizeManage($request);
 
+        $request->merge([
+            'family_name' => trim((string) $request->input('family_name', '')),
+            'contact_number' => $request->filled('contact_number')
+                ? preg_replace('/[^\d]/', '', (string) $request->input('contact_number'))
+                : null,
+        ]);
+
         $validated = $request->validate([
-            'family_name' => 'required|string|min:2|max:255',
+            'family_name' => ['required', 'string', 'min:2', 'max:150', 'regex:/^[\p{L}\s.\-\',&]+$/u'],
             'representative_parishioner_id' => 'nullable|string|exists:parishioners,id',
             'address' => 'nullable|string|max:500',
             'barangay' => 'nullable|string|max:120',
-            'zone' => 'nullable|string|max:50',
+            'zone' => 'nullable|string|in:Zone 1,Zone 2,Zone 3,Zone 4,Zone 5',
             'gkk' => 'nullable|string|max:150',
-            'contact_number' => 'nullable|string|max:30',
+            'contact_number' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
             'notes' => 'nullable|string|max:1000',
             'member_ids' => 'nullable|array',
             'member_ids.*' => 'string|exists:parishioners,id',
+        ], [
+            'family_name.required' => 'Household / Family Name is required.',
+            'family_name.regex' => 'Household name must contain letters and valid name punctuation only.',
+            'contact_number.regex' => 'Contact number must be an 11-digit Philippine mobile number starting with 09.',
         ]);
 
         $household = DB::transaction(function () use ($validated) {
@@ -159,16 +170,26 @@ class HouseholdController extends Controller
         $this->authorizeManage($request);
         $household = Household::findOrFail($id);
 
+        $request->merge([
+            'family_name' => trim((string) $request->input('family_name', '')),
+            'contact_number' => $request->filled('contact_number')
+                ? preg_replace('/[^\d]/', '', (string) $request->input('contact_number'))
+                : null,
+        ]);
+
         $validated = $request->validate([
-            'family_name' => 'required|string|min:2|max:255',
+            'family_name' => ['required', 'string', 'min:2', 'max:150', 'regex:/^[\p{L}\s.\-\',&]+$/u'],
             'representative_parishioner_id' => 'nullable|string|exists:parishioners,id',
             'address' => 'nullable|string|max:500',
             'barangay' => 'nullable|string|max:120',
-            'zone' => 'nullable|string|max:50',
+            'zone' => 'nullable|string|in:Zone 1,Zone 2,Zone 3,Zone 4,Zone 5',
             'gkk' => 'nullable|string|max:150',
-            'contact_number' => 'nullable|string|max:30',
+            'contact_number' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
             'notes' => 'nullable|string|max:1000',
             'is_active' => 'nullable|boolean',
+        ], [
+            'family_name.regex' => 'Household name must contain letters and valid name punctuation only.',
+            'contact_number.regex' => 'Contact number must be an 11-digit Philippine mobile number starting with 09.',
         ]);
 
         DB::transaction(function () use ($household, $validated) {

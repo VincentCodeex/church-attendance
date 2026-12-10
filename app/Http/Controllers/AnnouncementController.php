@@ -202,9 +202,14 @@ class AnnouncementController extends Controller
     {
         $this->authorizeManage($request);
 
+        $request->merge([
+            'title' => trim((string) $request->input('title', '')),
+            'content' => trim((string) $request->input('content', '')),
+        ]);
+
         $validated = $request->validate([
             'title' => 'required|string|min:3|max:255',
-            'category' => 'required|string|max:80',
+            'category' => 'required|string|in:'.implode(',', Announcement::CATEGORIES),
             'content' => 'required|string|min:5',
             'status' => 'nullable|string|in:draft,scheduled,published,archived',
             'is_urgent' => 'nullable|boolean',
@@ -212,10 +217,14 @@ class AnnouncementController extends Controller
             'audience_type' => 'nullable|string|in:all,barangay,ministry,zone',
             'target_audience' => 'nullable|string|max:150',
             'published_at' => 'nullable|date',
-            'expires_at' => 'nullable|date',
+            'expires_at' => 'nullable|date|after_or_equal:published_at',
             'send_email_alert' => 'nullable|boolean',
             'image' => 'nullable|image|max:5120',
             'attachment' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
+        ], [
+            'title.required' => 'Announcement title is required.',
+            'content.required' => 'Announcement details are required.',
+            'expires_at.after_or_equal' => 'Expiration date must be on or after the publication date.',
         ]);
 
         $imagePath = null;
