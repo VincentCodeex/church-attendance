@@ -426,125 +426,130 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
 
             {/* Request Appointment Modal */}
             {showBookModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h3 className="font-bold text-slate-900 text-base font-serif">Request Parish Appointment</h3>
-                            <button onClick={() => setShowBookModal(false)} className="cursor-pointer"><X className="size-5 text-slate-400" /></button>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200/80 flex flex-col max-h-[90vh] overflow-hidden">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
+                            <div className="flex items-center gap-3">
+                                <div className="size-9 rounded-xl bg-[#15284b] text-amber-300 flex items-center justify-center">
+                                    <Calendar className="size-4.5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900 tracking-tight">Request Appointment</h3>
+                                    <p className="text-xs text-slate-500">Select service, date, and available time slot</p>
+                                </div>
+                            </div>
+                            <button onClick={() => setShowBookModal(false)} className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"><X className="size-4.5" /></button>
                         </div>
-                        <form onSubmit={handleSubmitBooking} className="space-y-3.5 text-xs">
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Appointment Category *</label>
-                                <select
-                                    value={selectedTypeId}
-                                    onChange={(e) => setSelectedTypeId(Number(e.target.value))}
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white font-semibold"
-                                >
-                                    {types.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name} ({t.duration_minutes} mins)
-                                        </option>
-                                    ))}
-                                </select>
-                                {selectedTypeObj?.description && (
-                                    <p className="text-[11px] text-slate-500 mt-1">{selectedTypeObj.description}</p>
-                                )}
-                                {selectedTypeObj?.required_documents_note && (
-                                    <div className="mt-1.5 rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-900">
-                                        <strong>Required Documents:</strong> {selectedTypeObj.required_documents_note}
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <form onSubmit={handleSubmitBooking} className="flex flex-col flex-1 min-h-0">
+                            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
                                 <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Preferred Date *</label>
-                                    <input
-                                        type="date"
-                                        required
-                                        min={todayStr}
-                                        value={selectedDate}
-                                        onChange={(e) => setSelectedDate(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Contact Phone</label>
-                                    <input
-                                        type="tel"
-                                        inputMode="numeric"
-                                        maxLength={11}
-                                        value={phone}
-                                        onChange={(e) => setPhone(sanitizeDigits(e.target.value, 11))}
-                                        placeholder="09171234567"
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <label className="font-bold text-slate-700">Available Time Slots *</label>
-                                    {dailyInfo && (
-                                        <span className="text-[10px] font-bold text-slate-500">
-                                            Daily bookings: {dailyInfo.count}/{dailyInfo.limit}
-                                        </span>
+                                    <label className="parish-label">Appointment Category <span className="text-rose-500">*</span></label>
+                                    <select
+                                        value={selectedTypeId}
+                                        onChange={(e) => setSelectedTypeId(Number(e.target.value))}
+                                        className="parish-select"
+                                    >
+                                        {types.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ({t.duration_minutes} mins)
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {selectedTypeObj?.required_documents_note && (
+                                        <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900">
+                                            <strong>Required:</strong> {selectedTypeObj.required_documents_note}
+                                        </div>
                                     )}
                                 </div>
-                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                                    {availableSlots.map((slot) => (
-                                        <button
-                                            key={slot.time}
-                                            type="button"
-                                            disabled={!slot.available}
-                                            onClick={() => setSelectedTime(slot.time)}
-                                            className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition ${
-                                                !slot.available
-                                                    ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-not-allowed'
-                                                    : selectedTime === slot.time
-                                                    ? 'bg-emerald-600 text-white border-emerald-600 cursor-pointer'
-                                                    : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-500 cursor-pointer'
-                                            }`}
-                                            title={slot.reason}
-                                        >
-                                            {slot.time}
-                                        </button>
-                                    ))}
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="parish-label">Preferred Date <span className="text-rose-500">*</span></label>
+                                        <input
+                                            type="date"
+                                            required
+                                            min={todayStr}
+                                            value={selectedDate}
+                                            onChange={(e) => setSelectedDate(e.target.value)}
+                                            className="parish-input"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="parish-label">Contact Mobile</label>
+                                        <input
+                                            type="tel"
+                                            inputMode="numeric"
+                                            maxLength={11}
+                                            value={phone}
+                                            onChange={(e) => setPhone(sanitizeDigits(e.target.value, 11))}
+                                            placeholder="09171234567"
+                                            className="parish-input font-mono"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <label className="text-xs font-semibold text-slate-700">Available Time Slots <span className="text-rose-500">*</span></label>
+                                        {dailyInfo && (
+                                            <span className="text-[11px] font-medium text-slate-500">
+                                                {dailyInfo.count}/{dailyInfo.limit} booked today
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                        {availableSlots.map((slot) => (
+                                            <button
+                                                key={slot.time}
+                                                type="button"
+                                                disabled={!slot.available}
+                                                onClick={() => setSelectedTime(slot.time)}
+                                                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                                                    !slot.available
+                                                        ? 'bg-slate-50 text-slate-400 border-slate-200 line-through cursor-not-allowed'
+                                                        : selectedTime === slot.time
+                                                        ? 'bg-[#15284b] text-white border-[#15284b] shadow-xs cursor-pointer'
+                                                        : 'bg-white text-slate-800 border-slate-200 hover:border-[#15284b]/50 hover:bg-slate-50 cursor-pointer'
+                                                }`}
+                                                title={slot.reason}
+                                            >
+                                                {slot.time}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="parish-label">Details / Purpose <span className="text-rose-500">*</span></label>
+                                    <textarea
+                                        required
+                                        rows={3}
+                                        value={details}
+                                        onChange={(e) => setDetails(e.target.value)}
+                                        placeholder="Describe your request, names involved, or address for blessings..."
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15284b] focus:outline-none focus:ring-4 focus:ring-[#15284b]/10"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="parish-label">Supporting Document (Optional)</label>
+                                    <input
+                                        type="file"
+                                        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                                        onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                                        className="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs text-slate-600"
+                                    />
                                 </div>
                             </div>
 
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Appointment Details / Purpose *</label>
-                                <textarea
-                                    required
-                                    rows={3}
-                                    value={details}
-                                    onChange={(e) => setDetails(e.target.value)}
-                                    placeholder="Describe your request, names involved, address (for blessings), or questions..."
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">
-                                    Supporting Document (Optional &bull; Private RA 10173 Storage)
-                                </label>
-                                <input
-                                    type="file"
-                                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
-                                    className="w-full text-[11px]"
-                                />
-                            </div>
-
-                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                                <button type="button" onClick={() => setShowBookModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 cursor-pointer">
+                            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex justify-end gap-2.5 shrink-0">
+                                <button type="button" onClick={() => setShowBookModal(false)} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={submitting || !selectedTime}
-                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white font-bold hover:bg-[#1d396a] disabled:opacity-50 cursor-pointer"
+                                    className="px-5 py-2.5 rounded-xl bg-[#15284b] text-xs font-semibold text-white hover:bg-[#1d396a] disabled:opacity-50 cursor-pointer shadow-xs"
                                 >
                                     {submitting ? 'Submitting...' : 'Submit Request'}
                                 </button>

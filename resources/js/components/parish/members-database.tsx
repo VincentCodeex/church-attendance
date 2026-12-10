@@ -34,6 +34,8 @@ import {
     Eye,
     Home,
     Calendar,
+    SlidersHorizontal,
+    ChevronDown,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { PaginationBar } from '@/components/parish/pagination-bar';
@@ -110,6 +112,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const [editFormError, setEditFormError] = useState<string | null>(null);
     const [deletingMember, setDeletingMember] = useState<Parishioner | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
+    const [showFilters, setShowFilters] = useState(false);
+    const [showOptionalProfile, setShowOptionalProfile] = useState(false);
     const pageSize = 10;
 
     // Permissions check
@@ -709,23 +713,50 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const safePage = Math.min(currentPage, totalPages);
     const paginatedFiltered = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+    const activeMembersCount = parishioners.filter((p) => p.isActive !== false).length;
+    const verifiedEmailsCount = parishioners.filter((p) => p.emailVerificationStatus === 'verified').length;
+    const pendingEmailsCount = parishioners.filter((p) => p.emailVerificationStatus !== 'verified').length;
+    const activeFilterCount = [
+        statusFilter !== 'All',
+        selectedZone !== 'All',
+        selectedGkk !== 'All',
+        selectedMinistry !== 'All',
+        barangayFilter !== 'All',
+        ageGroupFilter !== 'All',
+        genderFilter !== 'All',
+        membershipStatusFilter !== 'All',
+    ].filter(Boolean).length;
+
+    const handleResetFilters = () => {
+        setSearchQuery('');
+        setStatusFilter('All');
+        setSelectedZone('All');
+        setSelectedGkk('All');
+        setSelectedMinistry('All');
+        setBarangayFilter('All');
+        setAgeGroupFilter('All');
+        setGenderFilter('All');
+        setMembershipStatusFilter('All');
+        setCurrentPage(1);
+    };
+
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             {/* Header with Add, Import & Export Buttons */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
+                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
                         Parishioners
                     </h2>
-                    <p className="text-xs text-slate-500">
-                        {parishioners.length} registered ({parishioners.filter((p) => p.isActive !== false).length} active)
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        {parishioners.length} registered &bull; {activeMembersCount} active
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                     <a
                         href="/api/parish/parishioners/export"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition-all"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-all"
                     >
                         <Download className="size-3.5 text-emerald-600" />
                         <span>Export CSV</span>
@@ -735,21 +766,64 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setShowImportModal(true)}
-                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition-all cursor-pointer"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-all cursor-pointer"
                             >
                                 <Upload className="size-3.5 text-indigo-600" />
                                 <span>Import CSV</span>
                             </button>
                             <button
                                 type="button"
-                                onClick={handleOpenAddModal}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all cursor-pointer"
+                                onClick={() => {
+                                    setShowOptionalProfile(false);
+                                    handleOpenAddModal();
+                                }}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all cursor-pointer"
                             >
                                 <UserPlus className="size-4" />
-                                <span>Register New Parishioner</span>
+                                <span>Register Parishioner</span>
                             </button>
                         </>
                     )}
+                </div>
+            </div>
+
+            {/* Modern KPI Summary Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="parish-card p-4 flex items-center justify-between">
+                    <div>
+                        <div className="text-[11px] font-medium text-slate-500">Total Parishioners</div>
+                        <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{parishioners.length}</div>
+                    </div>
+                    <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <Users className="size-5" />
+                    </div>
+                </div>
+                <div className="parish-card p-4 flex items-center justify-between">
+                    <div>
+                        <div className="text-[11px] font-medium text-slate-500">Active Members</div>
+                        <div className="text-2xl font-bold text-emerald-700 tabular-nums mt-1">{activeMembersCount}</div>
+                    </div>
+                    <div className="size-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <UserCheck className="size-5" />
+                    </div>
+                </div>
+                <div className="parish-card p-4 flex items-center justify-between">
+                    <div>
+                        <div className="text-[11px] font-medium text-slate-500">Verified Emails</div>
+                        <div className="text-2xl font-bold text-sky-700 tabular-nums mt-1">{verifiedEmailsCount}</div>
+                    </div>
+                    <div className="size-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <MailCheck className="size-5" />
+                    </div>
+                </div>
+                <div className="parish-card p-4 flex items-center justify-between">
+                    <div>
+                        <div className="text-[11px] font-medium text-slate-500">Pending Verification</div>
+                        <div className="text-2xl font-bold text-amber-700 tabular-nums mt-1">{pendingEmailsCount}</div>
+                    </div>
+                    <div className="size-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <Clock className="size-5" />
+                    </div>
                 </div>
             </div>
 
@@ -780,181 +854,204 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 </div>
             )}
 
-            {/* Filter Bar */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-                {/* Search */}
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search className="absolute left-3 top-3 size-4 text-slate-500" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search by name, member ID, GKK, phone, or PIN..."
-                        style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: '#ffffff', opacity: 1 }}
-                        className="w-full rounded-xl border border-slate-300 !bg-white pl-9 pr-4 py-2.5 text-sm !text-black placeholder:!text-slate-500 font-medium focus:border-[#340299] focus:outline-hidden focus:ring-2 focus:ring-[#340299]/20 transition-all"
-                    />
-                </div>
-
-                {/* Filter Dropdowns */}
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    {/* Status filter: All, Active, Archived */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Status:
-                        </label>
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Archived')}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
-                        >
-                            <option value="All">All Members</option>
-                            <option value="Active">Active Only</option>
-                            <option value="Archived">Archived Only</option>
-                        </select>
-                    </div>
-
-                    {/* Zone Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Zone:
-                        </label>
-                        <select
-                            value={selectedZone}
+            {/* Modern Search & Collapsible Filter Bar */}
+            <div className="parish-card p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+                        <input
+                            type="text"
+                            value={searchQuery}
                             onChange={(e) => {
-                                setSelectedZone(e.target.value);
-                                setSelectedGkk('All');
+                                setSearchQuery(e.target.value);
+                                setCurrentPage(1);
                             }}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
-                        >
-                            <option value="All">All Zones (1-5)</option>
-                            {zones.map((z) => (
-                                <option key={z} value={z}>
-                                    {z}
-                                </option>
-                            ))}
-                        </select>
+                            placeholder="Search by name, member ID, GKK, barangay, phone, or PIN..."
+                            className="parish-input pl-10"
+                        />
                     </div>
-
-                    {/* GKK Filter */}
                     <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            GKK:
-                        </label>
-                        <select
-                            value={selectedGkk}
-                            onChange={(e) => setSelectedGkk(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[170px] sm:max-w-[200px] truncate cursor-pointer"
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            className={`inline-flex items-center justify-center gap-2 h-10 rounded-xl border px-3.5 text-xs font-semibold transition-all cursor-pointer ${
+                                showFilters || activeFilterCount > 0
+                                    ? 'border-[#15284b] bg-[#15284b]/5 text-[#15284b]'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
                         >
-                            <option value="All">All 24 GKKs</option>
-                            {selectedZone !== 'All'
-                                ? (PARISH_ZONES_AND_GKKS[selectedZone as ZoneType] || []).map((g) => (
-                                      <option key={g} value={g}>
-                                          {g}
-                                      </option>
-                                  ))
-                                : Object.entries(PARISH_ZONES_AND_GKKS).flatMap(([z, list]) =>
-                                      list.map((g) => (
-                                          <option key={g} value={g}>
-                                              {z}: {g}
-                                          </option>
-                                      ))
-                                  )}
-                        </select>
-                    </div>
-
-                    {/* Ministry Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Ministry:
-                        </label>
-                        <select
-                            value={selectedMinistry}
-                            onChange={(e) => setSelectedMinistry(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[150px] sm:max-w-none truncate cursor-pointer"
-                        >
-                            <option value="All">All Ministries</option>
-                            {ministries.map((m) => (
-                                <option key={m} value={m}>
-                                    {m === 'None' ? 'General Parishioner (None)' : m}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* Barangay Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Barangay:
-                        </label>
-                        <select
-                            value={barangayFilter}
-                            onChange={(e) => setBarangayFilter(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden max-w-[150px] truncate cursor-pointer"
-                        >
-                            <option value="All">All Barangays</option>
-                            {availableBarangays.map((b) => (
-                                <option key={b} value={b}>
-                                    {b}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* Age Group Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Age Group:
-                        </label>
-                        <select
-                            value={ageGroupFilter}
-                            onChange={(e) => setAgeGroupFilter(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
-                        >
-                            <option value="All">All Ages</option>
-                            <option value="Children (0-12)">Children (0-12)</option>
-                            <option value="Youth (13-24)">Youth (13-24)</option>
-                            <option value="Young Adults (25-39)">Young Adults (25-39)</option>
-                            <option value="Adults (40-59)">Adults (40-59)</option>
-                            <option value="Seniors (60+)">Seniors (60+)</option>
-                            <option value="Unspecified">Unspecified</option>
-                        </select>
-                    </div>
-
-                    {/* Gender Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Gender:
-                        </label>
-                        <select
-                            value={genderFilter}
-                            onChange={(e) => setGenderFilter(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
-                        >
-                            <option value="All">All Genders</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
-                            <option value="Prefer not to say">Prefer not to say</option>
-                        </select>
-                    </div>
-
-                    {/* Membership Status Filter */}
-                    <div className="flex items-center gap-2">
-                        <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                            Membership:
-                        </label>
-                        <select
-                            value={membershipStatusFilter}
-                            onChange={(e) => setMembershipStatusFilter(e.target.value)}
-                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
-                        >
-                            <option value="All">All Statuses</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                            <option value="Transferred">Transferred</option>
-                            <option value="Deceased">Deceased</option>
-                        </select>
+                            <SlidersHorizontal className="size-3.5" />
+                            <span>Filters</span>
+                            {activeFilterCount > 0 && (
+                                <span className="rounded-full bg-[#15284b] text-white px-1.5 py-0.2 text-[10px] font-bold">
+                                    {activeFilterCount}
+                                </span>
+                            )}
+                            <ChevronDown className={`size-3.5 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        {(activeFilterCount > 0 || searchQuery.trim() !== '') && (
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="inline-flex items-center justify-center h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                                Reset
+                            </button>
+                        )}
                     </div>
                 </div>
+
+                {showFilters && (
+                    <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label className="parish-label">Account Status</label>
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => {
+                                    setStatusFilter(e.target.value as 'All' | 'Active' | 'Archived');
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Members</option>
+                                <option value="Active">Active Only</option>
+                                <option value="Archived">Archived Only</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Pastoral Zone</label>
+                            <select
+                                value={selectedZone}
+                                onChange={(e) => {
+                                    setSelectedZone(e.target.value);
+                                    setSelectedGkk('All');
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Zones (1-5)</option>
+                                {zones.map((z) => (
+                                    <option key={z} value={z}>{z}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">GKK Chapel</label>
+                            <select
+                                value={selectedGkk}
+                                onChange={(e) => {
+                                    setSelectedGkk(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All 24 GKKs</option>
+                                {selectedZone !== 'All'
+                                    ? (PARISH_ZONES_AND_GKKS[selectedZone as ZoneType] || []).map((g) => (
+                                          <option key={g} value={g}>{g}</option>
+                                      ))
+                                    : Object.entries(PARISH_ZONES_AND_GKKS).flatMap(([z, list]) =>
+                                          list.map((g) => (
+                                              <option key={g} value={g}>{z}: {g}</option>
+                                          ))
+                                      )}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Ministry</label>
+                            <select
+                                value={selectedMinistry}
+                                onChange={(e) => {
+                                    setSelectedMinistry(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Ministries</option>
+                                {ministries.map((m) => (
+                                    <option key={m} value={m}>
+                                        {m === 'None' ? 'General Parishioner (None)' : m}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Barangay</label>
+                            <select
+                                value={barangayFilter}
+                                onChange={(e) => {
+                                    setBarangayFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Barangays</option>
+                                {availableBarangays.map((b) => (
+                                    <option key={b} value={b}>{b}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Age Group</label>
+                            <select
+                                value={ageGroupFilter}
+                                onChange={(e) => {
+                                    setAgeGroupFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Ages</option>
+                                <option value="Children (0-12)">Children (0-12)</option>
+                                <option value="Youth (13-24)">Youth (13-24)</option>
+                                <option value="Young Adults (25-39)">Young Adults (25-39)</option>
+                                <option value="Adults (40-59)">Adults (40-59)</option>
+                                <option value="Seniors (60+)">Seniors (60+)</option>
+                                <option value="Unspecified">Unspecified</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Gender</label>
+                            <select
+                                value={genderFilter}
+                                onChange={(e) => {
+                                    setGenderFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Genders</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Prefer not to say">Prefer not to say</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="parish-label">Membership Status</label>
+                            <select
+                                value={membershipStatusFilter}
+                                onChange={(e) => {
+                                    setMembershipStatusFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="parish-select"
+                            >
+                                <option value="All">All Statuses</option>
+                                <option value="Active">Active</option>
+                                <option value="Inactive">Inactive</option>
+                                <option value="Transferred">Transferred</option>
+                                <option value="Deceased">Deceased</option>
+                            </select>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Parishioners Table */}
@@ -1300,218 +1397,224 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
             {/* Edit Member Modal */}
             {editingMember && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div>
-                                <h3 className="font-bold text-slate-900 text-base font-serif">Edit Parishioner</h3>
-                                <p className="text-xs text-slate-500">Update member credentials in roster</p>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200/80 flex flex-col max-h-[90vh] overflow-hidden">
+                        {/* Sticky Header */}
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
+                            <div className="flex items-center gap-3">
+                                <div className="size-9 rounded-xl bg-[#15284b]/10 text-[#15284b] flex items-center justify-center">
+                                    <Edit2 className="size-4" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900 tracking-tight">Edit Parishioner</h3>
+                                    <p className="text-xs text-slate-500">{editingMember.memberId}</p>
+                                </div>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setEditingMember(null)}
-                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                                className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                             >
                                 <X className="size-4.5" />
                             </button>
                         </div>
 
-                        <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-                            {editFormError && (
-                                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 flex items-center gap-2">
-                                    <AlertCircle className="size-4 shrink-0 text-rose-600" />
-                                    <span>{editFormError}</span>
+                        <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0">
+                            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+                                {editFormError && (
+                                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-800 flex items-center gap-2.5">
+                                        <AlertCircle className="size-4 shrink-0 text-rose-600" />
+                                        <span className="font-medium">{editFormError}</span>
+                                    </div>
+                                )}
+
+                                {/* Section 1: Identity & Contact */}
+                                <div className="space-y-3.5">
+                                    <div className="parish-section-title">Account &amp; Contact</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="sm:col-span-2">
+                                            <label className="parish-label">Full Name *</label>
+                                            <input
+                                                type="text"
+                                                required
+                                                value={editName}
+                                                onChange={(e) => setEditName(sanitizePersonName(e.target.value))}
+                                                className="parish-input"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Email Address</label>
+                                            <input
+                                                type="email"
+                                                value={editEmail}
+                                                onChange={(e) => setEditEmail(e.target.value)}
+                                                className="parish-input"
+                                            />
+                                        </div>
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-xs font-semibold text-slate-700">Phone Number</label>
+                                                <span className={`text-[10px] font-mono font-semibold ${editPhone.length === 11 && editPhone.startsWith('09') ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                                    {editPhone.length}/11
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="tel"
+                                                inputMode="numeric"
+                                                maxLength={11}
+                                                placeholder="09171234567"
+                                                value={editPhone}
+                                                onChange={(e) => setEditPhone(sanitizeDigits(e.target.value, 11))}
+                                                className="parish-input font-mono"
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
-                            )}
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Full Name</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={editName}
-                                    onChange={(e) => setEditName(sanitizePersonName(e.target.value))}
-                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                />
+
+                                {/* Section 2: Parish Assignment */}
+                                <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                                    <div className="parish-section-title">Parish Assignment</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="parish-label">Pastoral Zone</label>
+                                            <select
+                                                value={editZone}
+                                                onChange={(e) => {
+                                                    const newZ = e.target.value as ZoneType;
+                                                    setEditZone(newZ);
+                                                    setEditGkk(PARISH_ZONES_AND_GKKS[newZ]?.[0] || '');
+                                                }}
+                                                className="parish-select"
+                                            >
+                                                {zones.map((z) => (
+                                                    <option key={z} value={z}>{z}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">GKK Chapel</label>
+                                            <select
+                                                value={editGkk}
+                                                onChange={(e) => setEditGkk(e.target.value)}
+                                                className="parish-select"
+                                            >
+                                                {(PARISH_ZONES_AND_GKKS[editZone] || []).map((g) => (
+                                                    <option key={g} value={g}>{g}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Ministry (Optional)</label>
+                                            <select
+                                                value={editMinistry}
+                                                onChange={(e) => setEditMinistry(e.target.value as MinistryType)}
+                                                className="parish-select"
+                                            >
+                                                {ministries.map((m) => (
+                                                    <option key={m} value={m}>
+                                                        {m === 'None' ? 'None (General Parishioner)' : m}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-xs font-semibold text-slate-700">4-Digit Kiosk PIN</label>
+                                                <span className={`text-[10px] font-mono font-semibold ${editPin.length === 4 ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                                    {editPin.length}/4
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={4}
+                                                value={editPin}
+                                                onChange={(e) => setEditPin(sanitizeDigits(e.target.value, 4))}
+                                                className="parish-input font-mono tracking-widest"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Section 3: Personal & Residential */}
+                                <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                                    <div className="parish-section-title">Personal &amp; Residential</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="parish-label">Date of Birth</label>
+                                            <input
+                                                type="date"
+                                                min="1900-01-01"
+                                                max={todayIsoDate()}
+                                                value={editDob}
+                                                onChange={(e) => setEditDob(e.target.value)}
+                                                className="parish-input"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Gender</label>
+                                            <select value={editGender} onChange={(e) => setEditGender(e.target.value)} className="parish-select">
+                                                <option value="">Unspecified</option>
+                                                <option value="Male">Male</option>
+                                                <option value="Female">Female</option>
+                                                <option value="Prefer not to say">Prefer not to say</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Civil Status</label>
+                                            <select value={editCivilStatus} onChange={(e) => setEditCivilStatus(e.target.value)} className="parish-select">
+                                                <option value="">Unspecified</option>
+                                                <option value="Single">Single</option>
+                                                <option value="Married">Married</option>
+                                                <option value="Widowed">Widowed</option>
+                                                <option value="Separated">Separated</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Membership Status</label>
+                                            <select value={editMembershipStatus} onChange={(e) => setEditMembershipStatus(e.target.value)} className="parish-select">
+                                                <option value="Active">Active</option>
+                                                <option value="Inactive">Inactive</option>
+                                                <option value="Transferred">Transferred</option>
+                                                <option value="Deceased">Deceased</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Barangay</label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. Brgy. Tres de Mayo"
+                                                value={editBarangay}
+                                                onChange={(e) => setEditBarangay(e.target.value)}
+                                                className="parish-input"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="parish-label">Complete Address</label>
+                                            <input
+                                                type="text"
+                                                placeholder="House No., Street, Purok"
+                                                value={editAddress}
+                                                onChange={(e) => setEditAddress(e.target.value)}
+                                                className="parish-input"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Zone</label>
-                                    <select
-                                        value={editZone}
-                                        onChange={(e) => {
-                                            const newZ = e.target.value as ZoneType;
-                                            setEditZone(newZ);
-                                            setEditGkk(PARISH_ZONES_AND_GKKS[newZ]?.[0] || '');
-                                        }}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        {zones.map((z) => (
-                                            <option key={z} value={z}>
-                                                {z}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">GKK Community</label>
-                                    <select
-                                        value={editGkk}
-                                        onChange={(e) => setEditGkk(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        {(PARISH_ZONES_AND_GKKS[editZone] || []).map((g) => (
-                                            <option key={g} value={g}>
-                                                {g}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Ministry (Optional)</label>
-                                    <select
-                                        value={editMinistry}
-                                        onChange={(e) => setEditMinistry(e.target.value as MinistryType)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        {ministries.map((m) => (
-                                            <option key={m} value={m}>
-                                                {m === 'None' ? 'None (General Parishioner)' : m}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Kiosk PIN (4 Digits)</label>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={4}
-                                        value={editPin}
-                                        onChange={(e) => setEditPin(sanitizeDigits(e.target.value, 4))}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
-                                    <input
-                                        type="date"
-                                        min="1900-01-01"
-                                        max={todayIsoDate()}
-                                        value={editDob}
-                                        onChange={(e) => setEditDob(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Gender</label>
-                                    <select
-                                        value={editGender}
-                                        onChange={(e) => setEditGender(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        <option value="">Unspecified</option>
-                                        <option value="Male">Male</option>
-                                        <option value="Female">Female</option>
-                                        <option value="Prefer not to say">Prefer not to say</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Civil Status</label>
-                                    <select
-                                        value={editCivilStatus}
-                                        onChange={(e) => setEditCivilStatus(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        <option value="">Unspecified</option>
-                                        <option value="Single">Single</option>
-                                        <option value="Married">Married</option>
-                                        <option value="Widowed">Widowed</option>
-                                        <option value="Separated">Separated</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Barangay</label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. Brgy. Tres de Mayo"
-                                        value={editBarangay}
-                                        onChange={(e) => setEditBarangay(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Membership Status</label>
-                                    <select
-                                        value={editMembershipStatus}
-                                        onChange={(e) => setEditMembershipStatus(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    >
-                                        <option value="Active">Active</option>
-                                        <option value="Inactive">Inactive</option>
-                                        <option value="Transferred">Transferred</option>
-                                        <option value="Deceased">Deceased</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Complete Address</label>
-                                <input
-                                    type="text"
-                                    placeholder="Purok / Street / House No."
-                                    value={editAddress}
-                                    onChange={(e) => setEditAddress(e.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Email</label>
-                                    <input
-                                        type="email"
-                                        value={editEmail}
-                                        onChange={(e) => setEditEmail(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Phone (11 Digits)</label>
-                                    <input
-                                        type="tel"
-                                        inputMode="numeric"
-                                        maxLength={11}
-                                        value={editPhone}
-                                        onChange={(e) => setEditPhone(sanitizeDigits(e.target.value, 11))}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                            {/* Sticky Footer */}
+                            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => setEditingMember(null)}
-                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold"
+                                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    className="px-5 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 cursor-pointer font-bold"
+                                    className="px-5 py-2.5 rounded-xl bg-[#15284b] text-xs font-semibold text-white hover:bg-[#1d396a] shadow-xs cursor-pointer transition-colors"
                                 >
                                     Save Changes
                                 </button>
@@ -1564,12 +1667,18 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
             {/* Register Member Modal */}
             {showAddModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div>
-                                <h3 className="font-bold text-slate-900 text-base font-serif">Register New Parishioner</h3>
-                                <p className="text-xs text-slate-500">Official parish registry entry &bull; All fields are strictly required</p>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200/80 flex flex-col max-h-[90vh] overflow-hidden">
+                        {/* Sticky Header */}
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
+                            <div className="flex items-center gap-3">
+                                <div className="size-9 rounded-xl bg-[#15284b] text-amber-300 flex items-center justify-center shadow-xs">
+                                    <UserPlus className="size-4.5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900 tracking-tight">Register Parishioner</h3>
+                                    <p className="text-xs text-slate-500">Verification email is sent automatically on save</p>
+                                </div>
                             </div>
                             <button
                                 type="button"
@@ -1577,358 +1686,325 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     setShowAddModal(false);
                                     setFormError(null);
                                 }}
-                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                                className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                             >
                                 <X className="size-4.5" />
                             </button>
                         </div>
 
-                        {/* Real Mailbox Verification Notice */}
-                        <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 text-xs text-indigo-950 flex items-start gap-2.5">
-                            <ShieldCheck className="size-4.5 text-indigo-600 shrink-0 mt-0.5" />
-                            <div>
-                                <div className="font-bold text-indigo-900">Real Email Ownership Verification</div>
-                                <div className="mt-0.5 text-[11px] text-indigo-800 leading-relaxed">
-                                    A 48-hour secure signed verification link will be immediately delivered to this email address via SMTP. The parishioner must open their inbox and click the verification link to prove ownership. Until clicked, their status will remain <strong>Pending Verification</strong>.
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Validation Error Alert Banner */}
-                        {formError && (
-                            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 flex items-start gap-2.5 animate-in fade-in">
-                                <AlertCircle className="size-4.5 text-rose-600 shrink-0 mt-0.5" />
-                                <div>
-                                    <div className="font-bold text-rose-900">Registration Incomplete</div>
-                                    <div className="mt-0.5 font-medium">{formError}</div>
-                                </div>
-                            </div>
-                        )}
-
-                        <form onSubmit={handleCreateMember} className="space-y-4 text-xs">
-                            {/* Full Name */}
-                            <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="block font-bold text-slate-700">
-                                        Full Name <span className="text-rose-500">*</span>
-                                    </label>
-                                    <span className="text-[10px] font-semibold text-slate-400">Required</span>
-                                </div>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Maria Teresa Santos"
-                                    value={newName}
-                                    onChange={(e) => {
-                                        setNewName(sanitizePersonName(e.target.value));
-                                        if (formError) setFormError(null);
-                                    }}
-                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                />
-                            </div>
-
-                            {/* Zone & GKK */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Pastoral Zone <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
+                        <form onSubmit={handleCreateMember} className="flex flex-col flex-1 min-h-0">
+                            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+                                {/* Validation Error Alert Banner */}
+                                {formError && (
+                                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-800 flex items-start gap-2.5 animate-in fade-in">
+                                        <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
+                                        <span className="font-medium">{formError}</span>
                                     </div>
-                                    <select
-                                        value={newZone}
-                                        required
-                                        onChange={(e) => handleZoneChange(e.target.value as ZoneType)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                )}
+
+                                {/* Section 1: Account & Contact */}
+                                <div className="space-y-3.5">
+                                    <div className="parish-section-title">Account &amp; Contact</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="sm:col-span-2">
+                                            <label className="parish-label">
+                                                Full Name <span className="text-rose-500">*</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="Maria Teresa Santos"
+                                                value={newName}
+                                                onChange={(e) => {
+                                                    setNewName(sanitizePersonName(e.target.value));
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className="parish-input"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-xs font-semibold text-slate-700">
+                                                    Email Address <span className="text-rose-500">*</span>
+                                                </label>
+                                                {newEmail.length > 0 && (
+                                                    <span className={`text-[10px] font-semibold ${
+                                                        /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
+                                                            ? 'text-emerald-600'
+                                                            : 'text-amber-600'
+                                                    }`}>
+                                                        {/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail) ? 'Valid' : 'Incomplete'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <input
+                                                type="email"
+                                                required
+                                                placeholder="name@gmail.com"
+                                                value={newEmail}
+                                                onChange={(e) => {
+                                                    setNewEmail(e.target.value.trim());
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className={`parish-input ${
+                                                    /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
+                                                        ? 'border-emerald-400 focus:border-emerald-500 focus:ring-emerald-500/15'
+                                                        : ''
+                                                }`}
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-xs font-semibold text-slate-700">
+                                                    Mobile Number <span className="text-rose-500">*</span>
+                                                </label>
+                                                <span className={`text-[10px] font-mono font-semibold ${
+                                                    newPhone.length === 11 && newPhone.startsWith('09')
+                                                        ? 'text-emerald-600'
+                                                        : newPhone.length > 0
+                                                        ? 'text-amber-600'
+                                                        : 'text-slate-400'
+                                                }`}>
+                                                    {newPhone.length}/11
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="tel"
+                                                inputMode="numeric"
+                                                maxLength={11}
+                                                required
+                                                placeholder="09171234567"
+                                                value={newPhone}
+                                                onChange={(e) => {
+                                                    setNewPhone(sanitizeDigits(e.target.value, 11));
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className={`parish-input font-mono ${
+                                                    newPhone.length === 11 && newPhone.startsWith('09')
+                                                        ? 'border-emerald-400 focus:border-emerald-500 focus:ring-emerald-500/15'
+                                                        : ''
+                                                }`}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Section 2: Parish Assignment & Kiosk PIN */}
+                                <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                                    <div className="parish-section-title">Parish Assignment</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="parish-label">
+                                                Pastoral Zone <span className="text-rose-500">*</span>
+                                            </label>
+                                            <select
+                                                value={newZone}
+                                                required
+                                                onChange={(e) => handleZoneChange(e.target.value as ZoneType)}
+                                                className="parish-select"
+                                            >
+                                                {zones.map((z) => (
+                                                    <option key={z} value={z}>{z}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="parish-label">
+                                                GKK Chapel <span className="text-rose-500">*</span>
+                                            </label>
+                                            <select
+                                                value={newGkk}
+                                                required
+                                                onChange={(e) => {
+                                                    setNewGkk(e.target.value);
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className="parish-select"
+                                            >
+                                                {(PARISH_ZONES_AND_GKKS[newZone] || []).map((g) => (
+                                                    <option key={g} value={g}>{g}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="parish-label">Ministry (Optional)</label>
+                                            <select
+                                                value={newMinistry}
+                                                onChange={(e) => {
+                                                    setNewMinistry(e.target.value as MinistryType);
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className="parish-select"
+                                            >
+                                                {ministries.map((m) => (
+                                                    <option key={m} value={m}>
+                                                        {m === 'None' ? 'None (General Parishioner)' : m}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label className="text-xs font-semibold text-slate-700">
+                                                    4-Digit Kiosk PIN <span className="text-rose-500">*</span>
+                                                </label>
+                                                <span className={`text-[10px] font-mono font-semibold ${
+                                                    newPin.length === 4
+                                                        ? 'text-emerald-600'
+                                                        : newPin.length > 0
+                                                        ? 'text-amber-600'
+                                                        : 'text-slate-400'
+                                                }`}>
+                                                    {newPin.length}/4
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={4}
+                                                required
+                                                placeholder="1917"
+                                                value={newPin}
+                                                onChange={(e) => {
+                                                    setNewPin(sanitizeDigits(e.target.value, 4));
+                                                    if (formError) setFormError(null);
+                                                }}
+                                                className={`parish-input font-mono tracking-widest ${
+                                                    newPin.length === 4
+                                                        ? 'border-emerald-400 focus:border-emerald-500 focus:ring-emerald-500/15'
+                                                        : ''
+                                                }`}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Section 3: Collapsible Optional Personal & Residential Profile */}
+                                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 overflow-hidden">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOptionalProfile((v) => !v)}
+                                        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
                                     >
-                                        {zones.map((z) => (
-                                            <option key={z} value={z}>
-                                                {z}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <div>
+                                            <div className="text-xs font-semibold text-slate-800">
+                                                Personal &amp; Residential Details
+                                            </div>
+                                            <div className="text-[11px] text-slate-500">
+                                                Optional &bull; Date of birth, gender, civil status, barangay &amp; address
+                                            </div>
+                                        </div>
+                                        <ChevronDown className={`size-4 text-slate-500 transition-transform ${showOptionalProfile ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    {showOptionalProfile && (
+                                        <div className="px-4 pb-4 pt-3 border-t border-slate-200/70 grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white">
+                                            <div>
+                                                <label className="parish-label">Date of Birth</label>
+                                                <input
+                                                    type="date"
+                                                    min="1900-01-01"
+                                                    max={todayIsoDate()}
+                                                    value={newDob}
+                                                    onChange={(e) => setNewDob(e.target.value)}
+                                                    className="parish-input"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="parish-label">Gender</label>
+                                                <select value={newGender} onChange={(e) => setNewGender(e.target.value)} className="parish-select">
+                                                    <option value="">Select gender</option>
+                                                    <option value="Male">Male</option>
+                                                    <option value="Female">Female</option>
+                                                    <option value="Prefer not to say">Prefer not to say</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="parish-label">Civil Status</label>
+                                                <select value={newCivilStatus} onChange={(e) => setNewCivilStatus(e.target.value)} className="parish-select">
+                                                    <option value="">Select civil status</option>
+                                                    <option value="Single">Single</option>
+                                                    <option value="Married">Married</option>
+                                                    <option value="Widowed">Widowed</option>
+                                                    <option value="Separated">Separated</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="parish-label">Membership Status</label>
+                                                <select value={newMembershipStatus} onChange={(e) => setNewMembershipStatus(e.target.value)} className="parish-select">
+                                                    <option value="Active">Active</option>
+                                                    <option value="Inactive">Inactive</option>
+                                                    <option value="Transferred">Transferred</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="parish-label">Barangay</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Brgy. Tres de Mayo"
+                                                    value={newBarangay}
+                                                    onChange={(e) => setNewBarangay(e.target.value)}
+                                                    className="parish-input"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="parish-label">Residential Address</label>
+                                                <input
+                                                    type="text"
+                                                    placeholder="House No., Street, Purok"
+                                                    value={newAddress}
+                                                    onChange={(e) => setNewAddress(e.target.value)}
+                                                    className="parish-input"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            GKK Chapel Community <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
-                                    </div>
-                                    <select
-                                        value={newGkk}
-                                        required
-                                        onChange={(e) => {
-                                            setNewGkk(e.target.value);
-                                            if (formError) setFormError(null);
-                                        }}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                    >
-                                        {(PARISH_ZONES_AND_GKKS[newZone] || []).map((g) => (
-                                            <option key={g} value={g}>
-                                                {g}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Ministry & 4-Digit PIN */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Assigned Ministry
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-emerald-600">Optional</span>
-                                    </div>
-                                    <select
-                                        value={newMinistry}
-                                        onChange={(e) => {
-                                            setNewMinistry(e.target.value as MinistryType);
-                                            if (formError) setFormError(null);
-                                        }}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                    >
-                                        {ministries.map((m) => (
-                                            <option key={m} value={m}>
-                                                {m === 'None' ? 'None (General Parishioner)' : m}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            4-Digit Kiosk PIN <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className={`text-[10px] font-mono font-bold ${
-                                            newPin.length === 4
-                                                ? 'text-emerald-600'
-                                                : newPin.length > 0
-                                                ? 'text-amber-600'
-                                                : 'text-slate-400'
-                                        }`}>
-                                            {newPin.length === 4 ? '✓ 4 digits' : `${newPin.length}/4 digits`}
-                                        </span>
-                                    </div>
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={4}
-                                        required
-                                        placeholder="e.g. 1917 (4 digits required)"
-                                        value={newPin}
-                                        onChange={(e) => {
-                                            const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                                            setNewPin(val);
-                                            if (formError) setFormError(null);
-                                        }}
-                                        className={`w-full rounded-xl border p-2.5 font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 ${
-                                            newPin.length === 4
-                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
-                                                : 'border-slate-300 focus:ring-[#15284b]'
-                                        }`}
-                                    />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        Strictly 4 numbers. Used for sanctuary kiosk PIN attendance check-in.
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Contact Details: Email & 11-digit phone */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Email Address <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className={`text-[10px] font-bold ${
-                                            /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
-                                                ? 'text-emerald-600'
-                                                : newEmail.length > 0
-                                                ? 'text-amber-600'
-                                                : 'text-slate-400'
-                                        }`}>
-                                            {/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
-                                                ? '✓ Valid email format'
-                                                : 'Real email required'}
-                                        </span>
-                                    </div>
-                                    <input
-                                        type="email"
-                                        required
-                                        placeholder="parishioner@example.com"
-                                        value={newEmail}
-                                        onChange={(e) => {
-                                            setNewEmail(e.target.value.trim());
-                                            if (formError) setFormError(null);
-                                        }}
-                                        className={`w-full rounded-xl border p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 ${
-                                            /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
-                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
-                                                : 'border-slate-300 focus:ring-[#15284b]'
-                                        }`}
-                                    />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        An active mailbox is required. A verification link will be delivered via SMTP.
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Contact Phone (11 Digits) <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className={`text-[10px] font-mono font-bold ${
-                                            newPhone.length === 11 && newPhone.startsWith('09')
-                                                ? 'text-emerald-600'
-                                                : newPhone.length > 0
-                                                ? 'text-amber-600'
-                                                : 'text-slate-400'
-                                        }`}>
-                                            {newPhone.length === 11 && newPhone.startsWith('09')
-                                                ? '✓ 11 digits'
-                                                : `${newPhone.length}/11 digits`}
-                                        </span>
-                                    </div>
-                                    <input
-                                        type="tel"
-                                        inputMode="numeric"
-                                        maxLength={11}
-                                        required
-                                        placeholder="09171234567"
-                                        value={newPhone}
-                                        onChange={(e) => {
-                                            const val = e.target.value.replace(/\D/g, '').slice(0, 11);
-                                            setNewPhone(val);
-                                            if (formError) setFormError(null);
-                                        }}
-                                        className={`w-full rounded-xl border p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 ${
-                                            newPhone.length === 11 && newPhone.startsWith('09')
-                                                ? 'border-emerald-500 focus:ring-emerald-500/20'
-                                                : 'border-slate-300 focus:ring-[#15284b]'
-                                        }`}
-                                    />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        Philippine mobile number starting with 09 (11 digits required).
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Extended Parishioner Profile (Module 1) */}
-                            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
-                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                                    Personal &amp; Residential Profile (Optional)
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
-                                        <input
-                                            type="date"
-                                            min="1900-01-01"
-                                            max={todayIsoDate()}
-                                            value={newDob}
-                                            onChange={(e) => setNewDob(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Gender</label>
-                                        <select
-                                            value={newGender}
-                                            onChange={(e) => setNewGender(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                        >
-                                            <option value="">Select...</option>
-                                            <option value="Male">Male</option>
-                                            <option value="Female">Female</option>
-                                            <option value="Prefer not to say">Prefer not to say</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Civil Status</label>
-                                        <select
-                                            value={newCivilStatus}
-                                            onChange={(e) => setNewCivilStatus(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                        >
-                                            <option value="">Select...</option>
-                                            <option value="Single">Single</option>
-                                            <option value="Married">Married</option>
-                                            <option value="Widowed">Widowed</option>
-                                            <option value="Separated">Separated</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Barangay</label>
-                                        <input
-                                            type="text"
-                                            placeholder="e.g. Brgy. Tres de Mayo"
-                                            value={newBarangay}
-                                            onChange={(e) => setNewBarangay(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Membership Status</label>
-                                        <select
-                                            value={newMembershipStatus}
-                                            onChange={(e) => setNewMembershipStatus(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                        >
-                                            <option value="Active">Active</option>
-                                            <option value="Inactive">Inactive</option>
-                                            <option value="Transferred">Transferred</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Complete Residential Address</label>
-                                    <input
-                                        type="text"
-                                        placeholder="House No., Street, Purok, Digos City"
-                                        value={newAddress}
-                                        onChange={(e) => setNewAddress(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                    />
-                                </div>
-                                <label className="flex items-start gap-2 pt-1 cursor-pointer text-[11px] text-slate-600">
+                                {/* Compact Data Privacy Consent */}
+                                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 cursor-pointer text-[11px] text-slate-600">
                                     <input
                                         type="checkbox"
                                         checked={newPrivacyConsent}
                                         onChange={(e) => setNewPrivacyConsent(e.target.checked)}
-                                        className="mt-0.5 rounded border-slate-300 text-[#15284b]"
+                                        className="mt-0.5 size-4 rounded border-slate-300"
                                     />
-                                    <span>
-                                        <strong>Data Privacy Consent (RA 10173):</strong> Parishioner consents to Our Lady of Fatima Parish processing this record solely for pastoral administration, sacrament scheduling, and parish communication.
+                                    <span className="leading-relaxed">
+                                        <strong className="text-slate-800">RA 10173 Data Privacy Consent:</strong> Record will be processed solely for parish administration, sacraments, and official communication.
                                     </span>
                                 </label>
                             </div>
 
-                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowAddModal(false);
-                                        setFormError(null);
-                                    }}
-                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer font-bold"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isCreatingMember}
-                                    className="px-5 py-2 rounded-xl bg-[#15284b] text-white hover:bg-[#1d396a] disabled:opacity-60 cursor-pointer font-bold shadow-xs transition-all"
-                                >
-                                    {isCreatingMember ? 'Registering & Sending Email...' : 'Register Parishioner'}
-                                </button>
+                            {/* Sticky Footer */}
+                            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                                <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500">
+                                    <ShieldCheck className="size-3.5 text-indigo-600" />
+                                    <span>48-hour verification link sent via email</span>
+                                </div>
+                                <div className="flex items-center gap-2.5 ml-auto">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowAddModal(false);
+                                            setFormError(null);
+                                        }}
+                                        className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={isCreatingMember}
+                                        className="px-5 py-2.5 rounded-xl bg-[#15284b] text-xs font-semibold text-white hover:bg-[#1d396a] disabled:opacity-60 cursor-pointer shadow-xs transition-all"
+                                    >
+                                        {isCreatingMember ? 'Registering...' : 'Register Parishioner'}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>

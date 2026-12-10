@@ -467,144 +467,152 @@ export const HouseholdManagement: React.FC<HouseholdManagementProps> = ({
 
             {/* Create/Edit Household Modal */}
             {showFormModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h3 className="font-bold text-slate-900 text-base font-serif">
-                                {editingHousehold ? 'Edit Household' : 'Register New Household / Family'}
-                            </h3>
-                            <button onClick={() => setShowFormModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                                <X className="size-5" />
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-slate-200/80 flex flex-col max-h-[90vh] overflow-hidden">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
+                            <div className="flex items-center gap-3">
+                                <div className="size-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/70 flex items-center justify-center">
+                                    <Home className="size-4.5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                                        {editingHousehold ? 'Edit Household' : 'Register Household'}
+                                    </h3>
+                                    <p className="text-xs text-slate-500">Family census record &amp; linked members</p>
+                                </div>
+                            </div>
+                            <button onClick={() => setShowFormModal(false)} className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                                <X className="size-4.5" />
                             </button>
                         </div>
-                        <form onSubmit={handleSaveHousehold} className="space-y-3 text-xs">
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Family / Household Name *</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={familyName}
-                                    onChange={(e) => setFamilyName(sanitizeFamilyName(e.target.value))}
-                                    placeholder="e.g. Dela Cruz Family"
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                />
-                            </div>
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Household Representative (Head of Family)</label>
-                                <select
-                                    value={representativeId}
-                                    onChange={(e) => setRepresentativeId(e.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white"
-                                >
-                                    <option value="">-- Select Registered Parishioner (Optional) --</option>
-                                    {parishioners.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name} ({p.memberId})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Barangay</label>
-                                    <input
-                                        type="text"
-                                        value={barangay}
-                                        onChange={(e) => setBarangay(e.target.value)}
-                                        placeholder="e.g. Barangay Matti"
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Contact Number</label>
-                                    <input
-                                        type="tel"
-                                        inputMode="numeric"
-                                        maxLength={11}
-                                        value={contactNumber}
-                                        onChange={(e) => setContactNumber(sanitizeDigits(e.target.value, 11))}
-                                        placeholder="09171234567"
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Pastoral Zone</label>
-                                    <select
-                                        value={zone}
-                                        onChange={(e) => {
-                                            const z = e.target.value as ZoneType;
-                                            setZone(z);
-                                            setGkk(PARISH_ZONES_AND_GKKS[z][0]);
-                                        }}
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white"
-                                    >
-                                        {(['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5'] as ZoneType[]).map((z) => (
-                                            <option key={z} value={z}>{z}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">GKK Chapel</label>
-                                    <select
-                                        value={gkk}
-                                        onChange={(e) => setGkk(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white"
-                                    >
-                                        {PARISH_ZONES_AND_GKKS[zone].map((g) => (
-                                            <option key={g} value={g}>{g}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Complete Address</label>
-                                <input
-                                    type="text"
-                                    value={address}
-                                    onChange={(e) => setAddress(e.target.value)}
-                                    placeholder="Purok, Street, Barangay, Digos City"
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                />
-                            </div>
-                            {!editingHousehold && (
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Link Additional Family Members (Optional)</label>
-                                    <div className="max-h-32 overflow-y-auto rounded-xl border border-slate-200 p-2 space-y-1">
-                                        {parishioners.map((p) => (
-                                            <label key={p.id} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedMemberIds.includes(p.id)}
-                                                    onChange={(e) => {
-                                                        setSelectedMemberIds((prev) =>
-                                                            e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id)
-                                                        );
-                                                    }}
-                                                />
-                                                <span className="font-medium text-slate-800">{p.name}</span>
-                                                <span className="text-[10px] text-slate-400">({p.memberId})</span>
-                                            </label>
-                                        ))}
+                        <form onSubmit={handleSaveHousehold} className="flex flex-col flex-1 min-h-0">
+                            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="sm:col-span-2">
+                                        <label className="parish-label">Family / Household Name <span className="text-rose-500">*</span></label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={familyName}
+                                            onChange={(e) => setFamilyName(sanitizeFamilyName(e.target.value))}
+                                            placeholder="Dela Cruz Family"
+                                            className="parish-input"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="parish-label">Household Representative</label>
+                                        <select
+                                            value={representativeId}
+                                            onChange={(e) => setRepresentativeId(e.target.value)}
+                                            className="parish-select"
+                                        >
+                                            <option value="">Select parishioner (optional)</option>
+                                            {parishioners.map((p) => (
+                                                <option key={p.id} value={p.id}>
+                                                    {p.name} ({p.memberId})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="parish-label">Barangay</label>
+                                        <input
+                                            type="text"
+                                            value={barangay}
+                                            onChange={(e) => setBarangay(e.target.value)}
+                                            placeholder="Brgy. Matti"
+                                            className="parish-input"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="parish-label">Contact Number</label>
+                                        <input
+                                            type="tel"
+                                            inputMode="numeric"
+                                            maxLength={11}
+                                            value={contactNumber}
+                                            onChange={(e) => setContactNumber(sanitizeDigits(e.target.value, 11))}
+                                            placeholder="09171234567"
+                                            className="parish-input font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="parish-label">Pastoral Zone</label>
+                                        <select
+                                            value={zone}
+                                            onChange={(e) => {
+                                                const z = e.target.value as ZoneType;
+                                                setZone(z);
+                                                setGkk(PARISH_ZONES_AND_GKKS[z][0]);
+                                            }}
+                                            className="parish-select"
+                                        >
+                                            {(['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5'] as ZoneType[]).map((z) => (
+                                                <option key={z} value={z}>{z}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="parish-label">GKK Chapel</label>
+                                        <select
+                                            value={gkk}
+                                            onChange={(e) => setGkk(e.target.value)}
+                                            className="parish-select"
+                                        >
+                                            {PARISH_ZONES_AND_GKKS[zone].map((g) => (
+                                                <option key={g} value={g}>{g}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="parish-label">Complete Address</label>
+                                        <input
+                                            type="text"
+                                            value={address}
+                                            onChange={(e) => setAddress(e.target.value)}
+                                            placeholder="Purok, Street, Barangay, Digos City"
+                                            className="parish-input"
+                                        />
                                     </div>
                                 </div>
-                            )}
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Notes</label>
-                                <textarea
-                                    rows={2}
-                                    value={notes}
-                                    onChange={(e) => setNotes(e.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                                />
+                                {!editingHousehold && (
+                                    <div>
+                                        <label className="parish-label">Link Family Members (Optional)</label>
+                                        <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                            {parishioners.map((p) => (
+                                                <label key={p.id} className="flex items-center gap-2 rounded-lg bg-white border border-slate-200/70 px-2.5 py-1.5 text-xs cursor-pointer hover:border-slate-300">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedMemberIds.includes(p.id)}
+                                                        onChange={(e) => {
+                                                            setSelectedMemberIds((prev) =>
+                                                                e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id)
+                                                            );
+                                                        }}
+                                                    />
+                                                    <span className="font-medium text-slate-800 truncate">{p.name}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                <div>
+                                    <label className="parish-label">Notes</label>
+                                    <textarea
+                                        rows={2}
+                                        value={notes}
+                                        onChange={(e) => setNotes(e.target.value)}
+                                        placeholder="Optional household notes..."
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15284b] focus:outline-none focus:ring-4 focus:ring-[#15284b]/10"
+                                    />
+                                </div>
                             </div>
-                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                                <button type="button" onClick={() => setShowFormModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 cursor-pointer">
+                            <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex justify-end gap-2.5 shrink-0">
+                                <button type="button" onClick={() => setShowFormModal(false)} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
                                     Cancel
                                 </button>
-                                <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-[#15284b] text-white font-bold hover:bg-[#1d396a] disabled:opacity-50 cursor-pointer">
-                                    {saving ? 'Saving...' : editingHousehold ? 'Update Household' : 'Save Household'}
+                                <button type="submit" disabled={saving} className="px-5 py-2.5 rounded-xl bg-[#15284b] text-xs font-semibold text-white hover:bg-[#1d396a] disabled:opacity-50 cursor-pointer shadow-xs">
+                                    {saving ? 'Saving...' : editingHousehold ? 'Save Changes' : 'Save Household'}
                                 </button>
                             </div>
                         </form>
