@@ -1275,15 +1275,15 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                         )}
 
                         {/* User Profile Mini Badge */}
-                        <div className="flex items-center gap-2 pl-2 border-l border-white/15">
-                            <div className="flex size-7 items-center justify-center rounded-lg bg-amber-400 text-slate-950 font-bold text-xs">
+                        <div className="flex items-center gap-2 pl-2.5 pr-1 border-l border-white/15 shrink-0">
+                            <div className="flex size-7 items-center justify-center rounded-lg bg-amber-400 text-slate-950 font-bold text-xs shrink-0">
                                 {userInitials}
                             </div>
-                            <div className="hidden sm:block text-left">
-                                <div className="text-xs font-semibold text-white leading-tight">
-                                    {activeUser.name.split(' ')[0]}
+                            <div className="hidden sm:block text-left max-w-[130px]">
+                                <div className="text-xs font-semibold text-white leading-tight truncate">
+                                    {activeUser.name.split(' ').slice(0, 2).join(' ')}
                                 </div>
-                                <div className="text-[10px] text-slate-300 leading-none">
+                                <div className="text-[10px] text-amber-200/90 leading-none truncate mt-0.5">
                                     {displayRoleLabel}
                                 </div>
                             </div>
@@ -1999,44 +1999,61 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                         {/* PORTAL 1: DASHBOARD */}
                         {activePortal === 'dashboard' && (
                             <div className="space-y-6">
-                                {/* Modern Executive Dashboard Header */}
-                                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
-                                    <div className="pointer-events-none absolute inset-y-0 right-0 w-72 bg-gradient-to-l from-[#15284b]/[0.04] to-transparent" />
-                                    <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div className="flex items-center gap-4">
-                                            <div className="hidden sm:flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#15284b] to-[#23437a] text-amber-300 font-bold text-sm shadow-sm">
-                                                {userInitials}
+                                {/* Bespoke Marian-Navy Architectural Command Banner */}
+                                <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0e1f3d] via-[#152d57] to-[#1d3e76] px-6 py-6 text-white shadow-[0_14px_38px_-18px_rgba(15,32,66,0.6)] border border-white/10">
+                                    {/* Subtle Architectural Cathedral Arch Linework */}
+                                    <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 600 220"
+                                        fill="none"
+                                        className="pointer-events-none absolute right-0 top-0 h-full w-auto opacity-60"
+                                    >
+                                        <path d="M360 220 V110 Q360 26 450 8 Q540 26 540 110 V220" stroke="rgba(251,191,36,0.22)" strokeWidth="1.2" />
+                                        <path d="M390 220 V120 Q390 54 450 38 Q510 54 510 120 V220" stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+                                        <circle cx="450" cy="108" r="52" stroke="rgba(251,191,36,0.16)" strokeWidth="1" />
+                                        <circle cx="450" cy="108" r="34" stroke="rgba(255,255,255,0.08)" strokeWidth="1" strokeDasharray="3 5" />
+                                    </svg>
+                                    <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/60 to-transparent" />
+
+                                    <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+                                        <div className="flex items-center gap-4 min-w-0">
+                                            <div className="hidden sm:flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 border border-amber-300/35 p-1.5 backdrop-blur-xs shadow-inner">
+                                                <ParishCrest size={42} />
                                             </div>
-                                            <div>
-                                                <div className="flex items-center gap-2.5 flex-wrap">
-                                                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-                                                        Dashboard
-                                                    </h2>
-                                                    <span className="inline-flex items-center rounded-full bg-[#15284b]/8 text-[#15284b] border border-[#15284b]/15 px-2.5 py-0.5 text-[11px] font-semibold">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/35 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                                                        <span className="size-1.5 rounded-full bg-amber-300" />
+                                                        {currentSeason}
+                                                    </span>
+                                                    <span className="inline-flex items-center rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
                                                         {displayRoleLabel}
                                                     </span>
                                                     {isParishioner && linkedParishioner && (
                                                         isMyEmailVerified ? (
-                                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-semibold">
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/30 px-2.5 py-0.5 text-[10px] font-semibold">
                                                                 <CheckCircle2 className="size-3" />
                                                                 <span>Verified</span>
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold">
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/25 text-amber-100 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-semibold">
                                                                 <ShieldAlert className="size-3" />
                                                                 <span>Pending Verification</span>
                                                             </span>
                                                         )
                                                     )}
                                                 </div>
-                                                <p className="text-xs text-slate-500 mt-1">
+                                                <h2 className="mt-1.5 text-xl sm:text-2xl font-bold font-serif tracking-tight text-white truncate">
+                                                    Our Lady of Fatima Parish
+                                                </h2>
+                                                <p className="text-xs text-slate-300/90 mt-0.5 truncate">
                                                     {isParishioner && linkedParishioner ? (
                                                         <span>
-                                                            {activeUser.name} &bull; {!linkedParishioner.ministry || linkedParishioner.ministry === 'None' ? 'Parishioner' : linkedParishioner.ministry} &bull; {linkedParishioner.zone} ({linkedParishioner.gkk})
+                                                            {activeUser.name} &bull; {!linkedParishioner.ministry || linkedParishioner.ministry === 'None' ? 'General Parishioner' : linkedParishioner.ministry} &bull; {linkedParishioner.zone} ({linkedParishioner.gkk})
                                                         </span>
                                                     ) : (
                                                         <span>
-                                                            {activeUser.name} &bull; {currentSeason} &bull; 5 Pastoral Zones &bull; 24 GKK Chapels
+                                                            {activeUser.name} &bull; {new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                                                         </span>
                                                     )}
                                                 </p>
@@ -2044,41 +2061,41 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                         </div>
 
                                         {/* Quick Action Buttons */}
-                                        <div className="flex items-center gap-2 flex-wrap">
+                                        <div className="flex items-center gap-2 flex-wrap shrink-0">
                                             {isParishioner ? (
                                                 <>
                                                     <button
                                                         type="button"
                                                         onClick={() => setActivePortal('appointments')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
+                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition-all cursor-pointer"
                                                     >
-                                                        <CalendarCheck2 className="size-3.5 text-amber-300" />
+                                                        <CalendarCheck2 className="size-3.5" />
                                                         <span>Request Appointment</span>
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setActivePortal('announcements')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer backdrop-blur-xs"
                                                     >
-                                                        <Megaphone className="size-3.5 text-sky-600" />
+                                                        <Megaphone className="size-3.5 text-amber-300" />
                                                         <span>Announcements</span>
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setActivePortal('events')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer backdrop-blur-xs"
                                                     >
-                                                        <CalendarDays className="size-3.5 text-amber-600" />
+                                                        <CalendarDays className="size-3.5 text-sky-300" />
                                                         <span>Parish Events</span>
                                                     </button>
                                                     {linkedParishioner && (
                                                         <button
                                                             type="button"
                                                             onClick={handleOpenEditProfile}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100 shadow-2xs transition-all cursor-pointer"
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer backdrop-blur-xs"
                                                         >
-                                                            <Edit2 className="size-3.5 text-indigo-600" />
-                                                            <span>Edit My Profile</span>
+                                                            <Edit2 className="size-3.5 text-emerald-300" />
+                                                            <span>Edit Profile</span>
                                                         </button>
                                                     )}
                                                 </>
@@ -2089,9 +2106,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                             href="/kiosk"
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all"
+                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition-all"
                                                         >
-                                                            <UserCheck className="size-3.5 text-amber-300" />
+                                                            <UserCheck className="size-3.5" />
                                                             <span>Entrance Kiosk</span>
                                                         </a>
                                                     )}
@@ -2099,9 +2116,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <button
                                                             type="button"
                                                             onClick={() => setActivePortal('database')}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all"
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer backdrop-blur-xs"
                                                         >
-                                                            <UserPlus className="size-3.5 text-blue-600" />
+                                                            <UserPlus className="size-3.5 text-sky-300" />
                                                             <span>Register Parishioner</span>
                                                         </button>
                                                     )}
@@ -2109,9 +2126,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <button
                                                             type="button"
                                                             onClick={() => setActivePortal('reports')}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all"
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer backdrop-blur-xs"
                                                         >
-                                                            <FileText className="size-3.5 text-emerald-600" />
+                                                            <FileText className="size-3.5 text-emerald-300" />
                                                             <span>Weekly Bulletin</span>
                                                         </button>
                                                     )}
@@ -2119,7 +2136,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <button
                                                             type="button"
                                                             onClick={() => setActivePortal('roles')}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 px-3.5 py-2 text-xs font-bold shadow-xs transition-all"
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer"
                                                         >
                                                             <Shield className="size-3.5" />
                                                             <span>Manage Roles</span>
@@ -2732,364 +2749,485 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     </>
                                 ) : (
                                     <>
-                                        {/* 4 Modern Executive KPI Cards */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                            {/* KPI 1: Active Mass Duty Readiness */}
-                                            <div className="parish-card-interactive p-5">
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div>
-                                                        <div className="text-xs font-medium text-slate-500">Duty Readiness</div>
-                                                        <div className="mt-2 flex items-baseline gap-2">
-                                                            <span className="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                                                                {dutyReadinessPercent}%
-                                                            </span>
-                                                            <span className="text-xs text-slate-500">
-                                                                {checkedInMinistersCount}/{totalRequiredMinisters} checked in
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                                        <Activity className="size-5" />
-                                                    </div>
-                                                </div>
-                                                <div className="mt-4 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                                    <div
-                                                        style={{ width: `${Math.min(dutyReadinessPercent, 100)}%` }}
-                                                        className="h-full rounded-full bg-gradient-to-r from-[#15284b] to-indigo-500 transition-all duration-500"
-                                                    />
-                                                </div>
-                                            </div>
+                                        {/* 4 Bespoke Visual KPI Cards with Radial Gauges & Live Micro-Charts */}
+                                        {(() => {
+                                            const verifiedCount = state.parishioners.filter((p) => p.emailVerificationStatus === 'verified').length;
+                                            const verifiedPct = state.parishioners.length > 0 ? Math.round((verifiedCount / state.parishioners.length) * 100) : 0;
+                                            const zoneStats = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5'].map((z) => ({
+                                                zone: z,
+                                                count: state.parishioners.filter((p) => p.zone === z).length,
+                                            }));
+                                            const maxZoneCount = Math.max(...zoneStats.map((z) => z.count), 1);
+                                            const recentCheckIns = [...state.attendances].slice(0, 5);
+                                            const ringRadius = 22;
+                                            const ringCircumference = 2 * Math.PI * ringRadius;
+                                            const readinessOffset = ringCircumference - (Math.min(dutyReadinessPercent, 100) / 100) * ringCircumference;
+                                            const punctualityOffset = ringCircumference - (Math.min(punctualityScore, 100) / 100) * ringCircumference;
 
-                                            {/* KPI 2: Punctuality Index */}
-                                            <div className="parish-card-interactive p-5">
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div>
-                                                        <div className="text-xs font-medium text-slate-500">Punctuality Index</div>
-                                                        <div className="mt-2 flex items-baseline gap-2">
-                                                            <span className="text-3xl font-bold text-emerald-700 tabular-nums tracking-tight">
-                                                                {punctualityScore}%
-                                                            </span>
-                                                            <span className="text-xs text-slate-500">on-time</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="size-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                                        <Clock className="size-5" />
-                                                    </div>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500 mt-4">
-                                                    {onTimeAtt} of {totalAtt} recorded arrivals
-                                                </p>
-                                            </div>
-
-                                            {/* KPI 3: Registered Parishioners */}
-                                            <div
-                                                onClick={() => canAccessDatabase && setActivePortal('database')}
-                                                className={`parish-card-interactive p-5 ${canAccessDatabase ? 'cursor-pointer' : ''}`}
-                                            >
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div>
-                                                        <div className="text-xs font-medium text-slate-500">Parishioners</div>
-                                                        <div className="mt-2 flex items-baseline gap-2">
-                                                            <span className="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                                                                {state.parishioners.length}
-                                                            </span>
-                                                            <span className="text-xs text-slate-500">registered</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="size-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                                                        <Users className="size-5" />
-                                                    </div>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500 mt-4">
-                                                    {state.parishioners.filter((p) => p.emailVerificationStatus === 'verified').length} verified emails
-                                                </p>
-                                            </div>
-
-                                            {/* KPI 4: Zones & GKK Communities */}
-                                            <div className="parish-card-interactive p-5">
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div>
-                                                        <div className="text-xs font-medium text-slate-500">Parish Coverage</div>
-                                                        <div className="mt-2 flex items-baseline gap-2">
-                                                            <span className="text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                                                                5 Zones
-                                                            </span>
-                                                            <span className="text-xs text-slate-500">24 GKKs</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="size-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                                                        <Shield className="size-5" />
-                                                    </div>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500 mt-4">
-                                                    Diocese of Digos
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* Quick Module Bento Strip */}
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                                            {canAccessAnnouncements && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('announcements')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors">
-                                                        <Megaphone className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Announcements</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Parish bulletin</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                            {canAccessAppointments && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('appointments')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                                                        <CalendarCheck2 className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Appointments</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Office bookings</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                            {canAccessEvents && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('events')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                                                        <CalendarDays className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Events</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Parish calendar</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                            {canAccessHouseholds && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('households')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                                                        <Home className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Households</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Family census</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                            {canAccessMinistries && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('ministries')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:bg-purple-600 group-hover:text-white transition-colors">
-                                                        <Sparkles className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Ministries</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Servant rosters</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                            {canAccessAnalytics && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setActivePortal('analytics')}
-                                                    className="parish-card-interactive p-3.5 text-left flex items-center gap-3 cursor-pointer group"
-                                                >
-                                                    <div className="size-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:bg-rose-600 group-hover:text-white transition-colors">
-                                                        <PieChart className="size-4" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-slate-900 truncate">Analytics</div>
-                                                        <div className="text-[10px] text-slate-500 truncate">Charts &amp; exports</div>
-                                                    </div>
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        {/* Main Grid: Active Mass Readiness + Administrator Profile */}
-                                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                                            {/* Left 7 Cols: Active Mass Readiness */}
-                                            <div className="lg:col-span-7 space-y-4">
-                                                {!activeMass ? (
-                                                    <div className="parish-card border-dashed p-10 text-center">
-                                                        <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-3 border border-amber-200/70">
-                                                            <Calendar className="size-6" />
-                                                        </div>
-                                                        <h3 className="font-semibold text-slate-900 text-sm">
-                                                            No Active Mass Schedule
-                                                        </h3>
-                                                        <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                                                            Schedule an upcoming Mass to monitor ministry readiness and check-ins.
-                                                        </p>
-                                                        <div className="mt-5 flex items-center justify-center">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setActivePortal('schedules')}
-                                                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1d396a] shadow-xs cursor-pointer transition-colors"
-                                                            >
-                                                                <Plus className="size-3.5 text-amber-300" />
-                                                                <span>Schedule Mass</span>
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                ) : (
-                                                    <div className="parish-card p-6 space-y-4">
-                                                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                                                            <div>
-                                                                <div className="flex items-center gap-2">
-                                                                    <Activity className="size-4 text-[#15284b]" />
-                                                                    <h3 className="font-semibold text-slate-900 text-sm">
-                                                                        Active Mass Readiness
-                                                                    </h3>
+                                            return (
+                                                <>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                                                        {/* KPI 1: Duty Readiness Radial Gauge */}
+                                                        <div className="parish-card-interactive p-5 relative overflow-hidden">
+                                                            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#15284b] to-indigo-500" />
+                                                            <div className="flex items-center justify-between gap-3">
+                                                                <div>
+                                                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                                                        Duty Readiness
+                                                                    </div>
+                                                                    <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+                                                                        {checkedInMinistersCount}
+                                                                        <span className="text-sm font-medium text-slate-400"> / {totalRequiredMinisters}</span>
+                                                                    </div>
+                                                                    <div className="text-[11px] text-slate-500 mt-1">
+                                                                        {activeMass ? activeMass.name : 'No active Mass'}
+                                                                    </div>
                                                                 </div>
-                                                                <p className="text-xs text-slate-500 mt-0.5">
-                                                                    {activeMass.name} &bull; {activeMass.time} &bull; {activeMass.presider}
-                                                                </p>
+                                                                <div className="relative size-14 shrink-0 flex items-center justify-center">
+                                                                    <svg className="size-14 -rotate-90" viewBox="0 0 56 56">
+                                                                        <circle cx="28" cy="28" r={ringRadius} fill="none" stroke="#e2e8f0" strokeWidth="5" />
+                                                                        <circle
+                                                                            cx="28"
+                                                                            cy="28"
+                                                                            r={ringRadius}
+                                                                            fill="none"
+                                                                            stroke="#1e3a8a"
+                                                                            strokeWidth="5"
+                                                                            strokeLinecap="round"
+                                                                            strokeDasharray={ringCircumference}
+                                                                            strokeDashoffset={readinessOffset}
+                                                                        />
+                                                                    </svg>
+                                                                    <span className="absolute text-[11px] font-bold text-slate-900 tabular-nums">
+                                                                        {dutyReadinessPercent}%
+                                                                    </span>
+                                                                </div>
                                                             </div>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setActivePortal('schedules')}
-                                                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-                                                            >
-                                                                <span>View Rosters</span>
-                                                                <ArrowRight className="size-3.5" />
-                                                            </button>
                                                         </div>
 
-                                                        {/* Slots Status List with Modern Progress Bars */}
-                                                        <div className="space-y-2.5">
-                                                            {activeMass.slots.map((slot) => {
-                                                                const assignedMembers = state.parishioners.filter((p) =>
-                                                                    slot.assignedMemberIds.includes(p.id)
-                                                                );
-                                                                const checkedInCount = assignedMembers.filter((m) =>
-                                                                    state.attendances.some(
-                                                                        (a) => a.parishionerId === m.id && a.massId === activeMass.id
-                                                                    )
-                                                                ).length;
-                                                                const pct = slot.requiredCount > 0 ? Math.min(100, Math.round((checkedInCount / slot.requiredCount) * 100)) : 0;
-                                                                const isFull = checkedInCount >= slot.requiredCount;
+                                                        {/* KPI 2: Punctuality Index Radial Gauge */}
+                                                        <div className="parish-card-interactive p-5 relative overflow-hidden">
+                                                            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400" />
+                                                            <div className="flex items-center justify-between gap-3">
+                                                                <div>
+                                                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                                                        Punctuality Index
+                                                                    </div>
+                                                                    <div className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">
+                                                                        {onTimeAtt}
+                                                                        <span className="text-sm font-medium text-slate-400"> / {totalAtt}</span>
+                                                                    </div>
+                                                                    <div className="text-[11px] text-slate-500 mt-1">
+                                                                        On-time sanctuary arrivals
+                                                                    </div>
+                                                                </div>
+                                                                <div className="relative size-14 shrink-0 flex items-center justify-center">
+                                                                    <svg className="size-14 -rotate-90" viewBox="0 0 56 56">
+                                                                        <circle cx="28" cy="28" r={ringRadius} fill="none" stroke="#e2e8f0" strokeWidth="5" />
+                                                                        <circle
+                                                                            cx="28"
+                                                                            cy="28"
+                                                                            r={ringRadius}
+                                                                            fill="none"
+                                                                            stroke="#059669"
+                                                                            strokeWidth="5"
+                                                                            strokeLinecap="round"
+                                                                            strokeDasharray={ringCircumference}
+                                                                            strokeDashoffset={punctualityOffset}
+                                                                        />
+                                                                    </svg>
+                                                                    <span className="absolute text-[11px] font-bold text-emerald-700 tabular-nums">
+                                                                        {punctualityScore}%
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
 
-                                                                return (
+                                                        {/* KPI 3: Parishioner Registry with Email Verification Health Bar */}
+                                                        <div
+                                                            onClick={() => canAccessDatabase && setActivePortal('database')}
+                                                            className={`parish-card-interactive p-5 relative overflow-hidden ${canAccessDatabase ? 'cursor-pointer' : ''}`}
+                                                        >
+                                                            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-500 to-amber-300" />
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <div>
+                                                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                                                        Parishioner Registry
+                                                                    </div>
+                                                                    <div className="mt-1.5 flex items-baseline gap-2">
+                                                                        <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                                                                            {state.parishioners.length}
+                                                                        </span>
+                                                                        <span className="text-xs text-slate-500">members</span>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 px-2 py-0.5 text-[10px] font-semibold">
+                                                                    {verifiedPct}% verified
+                                                                </span>
+                                                            </div>
+                                                            <div className="mt-3 space-y-1">
+                                                                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                                                                     <div
-                                                                        key={slot.ministry}
-                                                                        onClick={() => setSelectedRadarMinistry(slot.ministry)}
-                                                                        className="cursor-pointer p-3.5 rounded-xl border border-slate-200/70 hover:border-slate-300 hover:bg-slate-50/70 transition-all text-xs space-y-2"
-                                                                    >
-                                                                        <div className="flex items-center justify-between gap-2">
-                                                                            <div className="flex items-center gap-2.5">
-                                                                                <span
-                                                                                    className={`size-2 rounded-full ${
-                                                                                        isFull ? 'bg-emerald-500' : 'bg-amber-400'
-                                                                                    }`}
+                                                                        style={{ width: `${verifiedPct}%` }}
+                                                                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-500"
+                                                                    />
+                                                                </div>
+                                                                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                                                    <span>{verifiedCount} verified</span>
+                                                                    <span>{state.parishioners.length - verifiedCount} pending</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* KPI 4: Pastoral Territory with Live 5-Zone Sparkline */}
+                                                        <div className="parish-card-interactive p-5 relative overflow-hidden">
+                                                            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-500 to-indigo-500" />
+                                                            <div className="flex items-end justify-between gap-3">
+                                                                <div>
+                                                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                                                        Pastoral Territory
+                                                                    </div>
+                                                                    <div className="mt-1.5 flex items-baseline gap-1.5">
+                                                                        <span className="text-2xl font-bold text-slate-900 tabular-nums">5 Zones</span>
+                                                                        <span className="text-xs text-slate-500">24 GKKs</span>
+                                                                    </div>
+                                                                    <div className="text-[11px] text-slate-500 mt-1">Diocese of Digos</div>
+                                                                </div>
+                                                                {/* Mini 5-Zone Bar Sparkline */}
+                                                                <div className="flex items-end gap-1.5 h-11 pt-1" title="Parishioners per Zone (Zones 1-5)">
+                                                                    {zoneStats.map((z) => {
+                                                                        const hPct = Math.max(18, Math.round((z.count / maxZoneCount) * 100));
+                                                                        return (
+                                                                            <div key={z.zone} className="flex flex-col items-center gap-0.5 h-full justify-end">
+                                                                                <div
+                                                                                    style={{ height: `${hPct}%` }}
+                                                                                    className="w-2.5 rounded-t-sm bg-gradient-to-t from-[#15284b] to-sky-400"
+                                                                                    title={`${z.zone}: ${z.count} parishioners`}
                                                                                 />
-                                                                                <span className="font-semibold text-slate-900">
-                                                                                    {slot.ministry}
-                                                                                </span>
-                                                                                <span className="text-[11px] text-slate-400">
-                                                                                    {slot.assignedMemberIds.length} assigned
+                                                                                <span className="text-[8px] font-mono text-slate-400">
+                                                                                    {z.zone.replace('Zone ', 'Z')}
                                                                                 </span>
                                                                             </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
 
-                                                                            <span
-                                                                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold font-mono ${
-                                                                                    isFull
-                                                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                                                                                        : 'bg-amber-50 text-amber-800 border border-amber-200/70'
-                                                                                }`}
-                                                                            >
-                                                                                {checkedInCount}/{slot.requiredCount}
-                                                                            </span>
+                                                    {/* Asymmetric Data-Rich Bento Grid */}
+                                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                                                        {/* LEFT 7 COLS: Active Mass Readiness Board + Pastoral Zone Breakdown */}
+                                                        <div className="lg:col-span-7 space-y-6">
+                                                            {!activeMass ? (
+                                                                <div className="parish-card border-dashed p-10 text-center">
+                                                                    <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-3 border border-amber-200/70">
+                                                                        <Calendar className="size-6" />
+                                                                    </div>
+                                                                    <h3 className="font-semibold text-slate-900 text-sm">
+                                                                        No Active Mass Schedule
+                                                                    </h3>
+                                                                    <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+                                                                        Schedule an upcoming Mass to monitor ministry assignments and check-ins.
+                                                                    </p>
+                                                                    <div className="mt-5 flex items-center justify-center">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('schedules')}
+                                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1d396a] shadow-xs cursor-pointer transition-colors"
+                                                                        >
+                                                                            <Plus className="size-3.5 text-amber-300" />
+                                                                            <span>Schedule Mass</span>
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="parish-card overflow-hidden">
+                                                                    {/* Dark Slate Mass Celebration Sub-Header */}
+                                                                    <div className="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                                        <div>
+                                                                            <div className="flex items-center gap-2">
+                                                                                <span className="size-2 rounded-full bg-amber-400" />
+                                                                                <span className="text-[10px] font-semibold uppercase tracking-widest text-amber-300">
+                                                                                    Active Mass Readiness
+                                                                                </span>
+                                                                            </div>
+                                                                            <h3 className="font-serif font-bold text-base text-white mt-0.5">
+                                                                                {activeMass.name}
+                                                                            </h3>
+                                                                            <p className="text-xs text-slate-300 mt-0.5">
+                                                                                {activeMass.date} &bull; {activeMass.time} &bull; {activeMass.presider}
+                                                                            </p>
                                                                         </div>
-                                                                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                                                            <div
-                                                                                style={{ width: `${pct}%` }}
-                                                                                className={`h-full rounded-full transition-all duration-300 ${
-                                                                                    isFull ? 'bg-emerald-500' : 'bg-amber-400'
-                                                                                }`}
-                                                                            />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('schedules')}
+                                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer self-start sm:self-center shrink-0"
+                                                                        >
+                                                                            <span>Manage Roster</span>
+                                                                            <ArrowRight className="size-3.5" />
+                                                                        </button>
+                                                                    </div>
+
+                                                                    {/* 2-Column Compact Ministry Readiness Grid */}
+                                                                    <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                                        {activeMass.slots.map((slot) => {
+                                                                            const assignedMembers = state.parishioners.filter((p) =>
+                                                                                slot.assignedMemberIds.includes(p.id)
+                                                                            );
+                                                                            const checkedInCount = assignedMembers.filter((m) =>
+                                                                                state.attendances.some(
+                                                                                    (a) => a.parishionerId === m.id && a.massId === activeMass.id
+                                                                                )
+                                                                            ).length;
+                                                                            const pct = slot.requiredCount > 0 ? Math.min(100, Math.round((checkedInCount / slot.requiredCount) * 100)) : 0;
+                                                                            const isFull = checkedInCount >= slot.requiredCount;
+
+                                                                            return (
+                                                                                <div
+                                                                                    key={slot.ministry}
+                                                                                    onClick={() => setSelectedRadarMinistry(slot.ministry)}
+                                                                                    className="cursor-pointer rounded-xl border border-slate-200/80 bg-slate-50/40 hover:bg-white hover:border-[#15284b]/35 hover:shadow-xs p-3.5 transition-all space-y-2"
+                                                                                >
+                                                                                    <div className="flex items-start justify-between gap-2">
+                                                                                        <div className="min-w-0">
+                                                                                            <div className="text-xs font-semibold text-slate-900 truncate">
+                                                                                                {slot.ministry}
+                                                                                            </div>
+                                                                                            <div className="text-[11px] text-slate-500">
+                                                                                                {slot.assignedMemberIds.length} assigned
+                                                                                            </div>
+                                                                                        </div>
+                                                                                        <span
+                                                                                            className={`rounded-lg px-2 py-0.5 text-[10px] font-bold font-mono shrink-0 ${
+                                                                                                isFull
+                                                                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                                                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                                                                            }`}
+                                                                                        >
+                                                                                            {checkedInCount}/{slot.requiredCount}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <div className="h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                                                                                        <div
+                                                                                            style={{ width: `${pct}%` }}
+                                                                                            className={`h-full rounded-full transition-all duration-300 ${
+                                                                                                isFull ? 'bg-emerald-500' : 'bg-[#15284b]'
+                                                                                            }`}
+                                                                                        />
+                                                                                    </div>
+                                                                                </div>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            {/* Live Parishioners by Pastoral Zone Chart */}
+                                                            <div className="parish-card p-5 space-y-4">
+                                                                <div className="flex items-center justify-between">
+                                                                    <div>
+                                                                        <h3 className="text-sm font-semibold text-slate-900">
+                                                                            Parishioners by Pastoral Zone
+                                                                        </h3>
+                                                                        <p className="text-xs text-slate-500">
+                                                                            Live distribution across Zones 1 to 5
+                                                                        </p>
+                                                                    </div>
+                                                                    {canAccessAnalytics && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('analytics')}
+                                                                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#15284b] hover:underline cursor-pointer"
+                                                                        >
+                                                                            <span>Full Analytics</span>
+                                                                            <ArrowRight className="size-3.5" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                                <div className="space-y-3">
+                                                                    {zoneStats.map((z) => {
+                                                                        const share = state.parishioners.length > 0 ? Math.round((z.count / state.parishioners.length) * 100) : 0;
+                                                                        const barWidth = Math.max(z.count > 0 ? 6 : 0, Math.round((z.count / maxZoneCount) * 100));
+                                                                        return (
+                                                                            <div key={z.zone} className="space-y-1">
+                                                                                <div className="flex items-center justify-between text-xs">
+                                                                                    <span className="font-semibold text-slate-700">{z.zone}</span>
+                                                                                    <span className="font-mono text-slate-600">
+                                                                                        <strong className="text-slate-900">{z.count}</strong> ({share}%)
+                                                                                    </span>
+                                                                                </div>
+                                                                                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                                                                                    <div
+                                                                                        style={{ width: `${barWidth}%` }}
+                                                                                        className="h-full rounded-full bg-gradient-to-r from-[#15284b] to-sky-500 transition-all duration-500"
+                                                                                    />
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* RIGHT 5 COLS: Recent Sanctuary Check-Ins + Parish Office Card */}
+                                                        <div className="lg:col-span-5 space-y-6">
+                                                            {/* Live Recent Attendance Activity */}
+                                                            <div className="parish-card p-5 space-y-4">
+                                                                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                                                    <div>
+                                                                        <h3 className="text-sm font-semibold text-slate-900">
+                                                                            Recent Attendance Activity
+                                                                        </h3>
+                                                                        <p className="text-xs text-slate-500">
+                                                                            Latest recorded check-ins
+                                                                        </p>
+                                                                    </div>
+                                                                    {canAccessCheckin && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('checkin')}
+                                                                            className="text-xs font-semibold text-[#15284b] hover:underline cursor-pointer"
+                                                                        >
+                                                                            Open Check-In
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+
+                                                                {recentCheckIns.length === 0 ? (
+                                                                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-500">
+                                                                        No check-in records logged yet.
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="divide-y divide-slate-100">
+                                                                        {recentCheckIns.map((rec) => {
+                                                                            const initials = rec.parishionerName
+                                                                                .split(' ')
+                                                                                .map((w) => w[0])
+                                                                                .join('')
+                                                                                .slice(0, 2)
+                                                                                .toUpperCase();
+                                                                            const statusStyle =
+                                                                                rec.status === 'On-Time'
+                                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                                    : rec.status === 'Grace Period'
+                                                                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                                    : rec.status === 'Excused'
+                                                                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                                                    : 'bg-rose-50 text-rose-700 border-rose-200';
+                                                                            return (
+                                                                                <div key={rec.id} className="py-2.5 flex items-center justify-between gap-3">
+                                                                                    <div className="flex items-center gap-3 min-w-0">
+                                                                                        <div className="size-8 rounded-full bg-[#15284b]/10 text-[#15284b] font-bold text-[11px] flex items-center justify-center shrink-0">
+                                                                                            {initials}
+                                                                                        </div>
+                                                                                        <div className="min-w-0">
+                                                                                            <div className="text-xs font-semibold text-slate-900 truncate">
+                                                                                                {rec.parishionerName}
+                                                                                            </div>
+                                                                                            <div className="text-[11px] text-slate-500 truncate">
+                                                                                                {rec.ministry} &bull; {rec.checkInTime}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${statusStyle}`}>
+                                                                                        {rec.status}
+                                                                                    </span>
+                                                                                </div>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Warm Ivory & Navy Parish Office Card */}
+                                                            <div className="rounded-2xl border border-amber-200/70 bg-gradient-to-br from-[#fdfbf7] via-white to-amber-50/40 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] space-y-4">
+                                                                <div className="flex items-center justify-between">
+                                                                    <div>
+                                                                        <h3 className="text-sm font-semibold text-slate-900">
+                                                                            Parish Office
+                                                                        </h3>
+                                                                        <p className="text-xs text-slate-500">
+                                                                            Active leadership &amp; quick services
+                                                                        </p>
+                                                                    </div>
+                                                                    {canManageLiturgicalSeason && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setShowSeasonModal(true)}
+                                                                            className="inline-flex items-center gap-1.5 rounded-full bg-[#15284b] hover:bg-[#1d396a] text-amber-200 px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
+                                                                        >
+                                                                            <span className="size-1.5 rounded-full bg-amber-300" />
+                                                                            <span>{currentSeason}</span>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="rounded-xl bg-white border border-slate-200/80 p-3.5 flex items-center gap-3">
+                                                                    <div className="size-11 rounded-xl bg-gradient-to-br from-[#15284b] to-[#23437a] text-amber-300 flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
+                                                                        {currentAdmin.initials}
+                                                                    </div>
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <div className="text-xs font-bold text-slate-900 truncate">
+                                                                            {currentAdmin.name}
+                                                                        </div>
+                                                                        <div className="text-[11px] font-medium text-amber-700 truncate">
+                                                                            {currentAdmin.title}
+                                                                        </div>
+                                                                        <div className="text-[10px] text-slate-500 font-mono truncate">
+                                                                            {activeUser.email}
                                                                         </div>
                                                                     </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            {/* Right 5 Cols: Parish Administrator Card */}
-                                            <div className="lg:col-span-5 space-y-4">
-                                                <div className="parish-card p-6 space-y-4">
-                                                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                                                        <div>
-                                                            <h3 className="font-semibold text-slate-900 text-sm">
-                                                                Parish Office Authority
-                                                            </h3>
-                                                            <p className="text-xs text-slate-500 mt-0.5">
-                                                                Active session overview
-                                                            </p>
-                                                        </div>
-                                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2.5 py-0.5 text-[10px] font-semibold">
-                                                            <span className="size-1.5 rounded-full bg-emerald-500" />
-                                                            Active
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="p-4 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-slate-50 to-indigo-50/40 space-y-4">
-                                                        <div className="flex items-center gap-3.5">
-                                                            <div className="size-12 rounded-2xl bg-gradient-to-br from-[#15284b] to-[#23437a] text-amber-300 flex items-center justify-center font-bold text-sm shadow-sm">
-                                                                {currentAdmin.initials}
-                                                            </div>
-                                                            <div className="flex-1 min-w-0">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="font-bold text-sm text-slate-900 truncate">
-                                                                        {currentAdmin.name}
-                                                                    </span>
-                                                                    <span className="rounded-md bg-[#15284b] text-white px-1.5 py-0.5 text-[9px] font-bold uppercase shrink-0">
-                                                                        {displayRoleLabel}
-                                                                    </span>
                                                                 </div>
-                                                                <div className="text-xs font-medium text-amber-700 mt-0.5">
-                                                                    {currentAdmin.title}
-                                                                </div>
-                                                                <div className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
-                                                                    {activeUser.email}
-                                                                </div>
-                                                            </div>
-                                                        </div>
 
-                                                        <div className="grid grid-cols-2 gap-2.5 text-xs">
-                                                            <div className="bg-white rounded-xl p-3 border border-slate-200/70">
-                                                                <div className="text-slate-400 text-[10px] uppercase font-semibold">Liturgical Season</div>
-                                                                <div className="font-semibold text-slate-800 mt-0.5">{currentSeason}</div>
-                                                            </div>
-                                                            <div className="bg-white rounded-xl p-3 border border-slate-200/70">
-                                                                <div className="text-slate-400 text-[10px] uppercase font-semibold">Access Scope</div>
-                                                                <div className="font-semibold text-emerald-700 mt-0.5">
-                                                                    {isSuperAdmin ? 'Full Administration' : 'Parish Staff'}
+                                                                <div className="grid grid-cols-2 gap-2">
+                                                                    {canAccessAnnouncements && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('announcements')}
+                                                                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white hover:border-sky-300 hover:bg-sky-50/40 px-3 py-2.5 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                                                        >
+                                                                            <Megaphone className="size-3.5 text-sky-600 shrink-0" />
+                                                                            <span className="truncate">Announcements</span>
+                                                                        </button>
+                                                                    )}
+                                                                    {canAccessAppointments && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('appointments')}
+                                                                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 px-3 py-2.5 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                                                        >
+                                                                            <CalendarCheck2 className="size-3.5 text-emerald-600 shrink-0" />
+                                                                            <span className="truncate">Appointments</span>
+                                                                        </button>
+                                                                    )}
+                                                                    {canAccessEvents && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('events')}
+                                                                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white hover:border-amber-300 hover:bg-amber-50/40 px-3 py-2.5 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                                                        >
+                                                                            <CalendarDays className="size-3.5 text-amber-600 shrink-0" />
+                                                                            <span className="truncate">Events</span>
+                                                                        </button>
+                                                                    )}
+                                                                    {canAccessHouseholds && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setActivePortal('households')}
+                                                                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:bg-indigo-50/40 px-3 py-2.5 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                                                        >
+                                                                            <Home className="size-3.5 text-indigo-600 shrink-0" />
+                                                                            <span className="truncate">Households</span>
+                                                                        </button>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         </div>
                                                     </div>
-                                                </div>
-                                            </div>
-                                        </div>
+                                                </>
+                                            );
+                                        })()}
                                     </>
                                 )}
                             </div>
