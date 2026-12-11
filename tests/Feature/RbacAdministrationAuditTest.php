@@ -356,6 +356,29 @@ class RbacAdministrationAuditTest extends TestCase
         $returnedIds = collect($stateRes->json('parishioners'))->pluck('id')->all();
         $this->assertSame([$this->parishionerProfile->id], $returnedIds);
 
+        // Servant /api/parish/state does NOT leak other parishioners' PII (no access-kiosk-checkin)
+        $servantStateRes = $this->actingAs($this->servant)->getJson('/api/parish/state')->assertOk();
+        $servantReturnedIds = collect($servantStateRes->json('parishioners'))->pluck('id')->all();
+        $this->assertSame([$this->servantProfile->id], $servantReturnedIds);
+
+        // Servant & Parishioner CANNOT submit kiosk check-ins or change active parish Mass like Staff
+        $checkInPayload = [
+            'parishionerId' => $this->otherParishioner->id,
+            'parishionerName' => $this->otherParishioner->name,
+            'memberId' => $this->otherParishioner->member_id,
+            'zone' => $this->otherParishioner->zone,
+            'ministry' => 'None',
+            'massName' => 'Sunday Mass',
+            'checkInTime' => '08:00 AM',
+            'date' => now()->toDateString(),
+            'status' => 'On-Time',
+            'method' => 'Kiosk PIN',
+        ];
+        $this->actingAs($this->servant)->postJson('/api/parish/check-in', $checkInPayload)->assertForbidden();
+        $this->actingAs($this->parishioner)->postJson('/api/parish/check-in', $checkInPayload)->assertForbidden();
+        $this->actingAs($this->servant)->postJson('/api/parish/masses/mass-1/active')->assertForbidden();
+        $this->actingAs($this->parishioner)->postJson('/api/parish/masses/mass-1/active')->assertForbidden();
+
         // Servant /api/parish/ministries only sees their assigned Choir ministry
         $minRes = $this->actingAs($this->servant)->getJson('/api/parish/ministries')->assertOk();
         $minNames = collect($minRes->json('ministries'))->pluck('name')->all();

@@ -88,14 +88,15 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
 
     const currentMass = availableMasses.find((m) => m.id === activeMassId) || availableMasses[0] || null;
 
-    // Automatically synchronize activeMassId when current mass advances or concludes
+    // Automatically synchronize activeMassId when current mass advances or concludes (Staff / Kiosk operators only)
     useEffect(() => {
+        if (isParishioner || !canCheckIn) return;
         if (currentMass && currentMass.id !== activeMassId) {
             setActiveMassId(currentMass.id);
         } else if (!currentMass && activeMassId) {
             setActiveMassId('');
         }
-    }, [currentMass?.id, activeMassId, setActiveMassId]);
+    }, [currentMass?.id, activeMassId, setActiveMassId, isParishioner, canCheckIn]);
 
     const handleCheckInMember = (member: Parishioner, method: AttendanceRecord['method'] = 'Kiosk PIN') => {
         if (!currentMass) {
@@ -229,7 +230,17 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                             </div>
                         )}
                     </div>
-                    {currentMass ? (
+                    {isParishioner || !canCheckIn ? (
+                        <>
+                            <span className="inline-block rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider mb-1">
+                                Personal Attendance Ledger
+                            </span>
+                            <h2 className="text-xl font-bold font-serif">My Attendance &amp; Punctuality History</h2>
+                            <p className="text-xs text-slate-300">
+                                Read-only view of your recorded liturgical service attendance and punctuality status.
+                            </p>
+                        </>
+                    ) : currentMass ? (
                         <>
                             <span className="inline-block rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider mb-1">
                                 Active Liturgical Check-In Terminal
@@ -252,46 +263,48 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                     )}
                 </div>
 
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full md:w-auto">
-                    <label className="text-xs font-semibold text-slate-300 whitespace-nowrap">
-                        Select Mass:
-                    </label>
-                    {availableMasses.length > 0 ? (
-                        <select
-                            value={currentMass?.id || ''}
-                            onChange={(e) => setActiveMassId(e.target.value)}
-                            className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white focus:bg-[#15284b] focus:outline-hidden max-w-full sm:max-w-xs truncate"
-                        >
-                            {availableMasses.map((m) => (
-                                <option key={m.id} value={m.id} className="text-slate-900 bg-white">
-                                    {m.name} ({m.time})
-                                </option>
-                            ))}
-                        </select>
-                    ) : (
-                        <select
-                            disabled
-                            value=""
-                            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-400 opacity-70 cursor-not-allowed"
-                        >
-                            <option value="">No Active Mass Schedule</option>
-                        </select>
-                    )}
+                {!isParishioner && canCheckIn && (
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full md:w-auto">
+                        <label className="text-xs font-semibold text-slate-300 whitespace-nowrap">
+                            Select Mass:
+                        </label>
+                        {availableMasses.length > 0 ? (
+                            <select
+                                value={currentMass?.id || ''}
+                                onChange={(e) => setActiveMassId(e.target.value)}
+                                className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white focus:bg-[#15284b] focus:outline-hidden max-w-full sm:max-w-xs truncate"
+                            >
+                                {availableMasses.map((m) => (
+                                    <option key={m.id} value={m.id} className="text-slate-900 bg-white">
+                                        {m.name} ({m.time})
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <select
+                                disabled
+                                value=""
+                                className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-400 opacity-70 cursor-not-allowed"
+                            >
+                                <option value="">No Active Mass Schedule</option>
+                            </select>
+                        )}
 
-                    <button
-                        type="button"
-                        disabled={!currentMass}
-                        onClick={() => playSanctuaryChime()}
-                        title="Test Sanctuary Bell Chime"
-                        className={`rounded-xl p-2 transition-colors ${
-                            currentMass
-                                ? 'bg-white/10 hover:bg-white/20 text-amber-300'
-                                : 'bg-white/5 text-slate-500 cursor-not-allowed opacity-50'
-                        }`}
-                    >
-                        <Volume2 className="size-4.5" />
-                    </button>
-                </div>
+                        <button
+                            type="button"
+                            disabled={!currentMass}
+                            onClick={() => playSanctuaryChime()}
+                            title="Test Sanctuary Bell Chime"
+                            className={`rounded-xl p-2 transition-colors ${
+                                currentMass
+                                    ? 'bg-white/10 hover:bg-white/20 text-amber-300'
+                                    : 'bg-white/5 text-slate-500 cursor-not-allowed opacity-50'
+                            }`}
+                        >
+                            <Volume2 className="size-4.5" />
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Main Interactive Grid */}

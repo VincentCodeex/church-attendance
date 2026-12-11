@@ -2475,30 +2475,49 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                         <div className="flex items-center gap-2 flex-wrap">
                                             {isParishioner ? (
                                                 <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setActivePortal('appointments')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
-                                                    >
-                                                        <CalendarCheck2 className="size-3.5 text-amber-300" />
-                                                        <span>Request Appointment</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setActivePortal('announcements')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
-                                                    >
-                                                        <Megaphone className="size-3.5 text-sky-600" />
-                                                        <span>Announcements</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setActivePortal('events')}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
-                                                    >
-                                                        <CalendarDays className="size-3.5 text-amber-600" />
-                                                        <span>Parish Events</span>
-                                                    </button>
+                                                    {canRequestAppointments && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setAutoOpenAppointmentRequest(true);
+                                                                setActivePortal('appointments');
+                                                            }}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
+                                                        >
+                                                            <CalendarCheck2 className="size-3.5 text-amber-300" />
+                                                            <span>Request Appointment</span>
+                                                        </button>
+                                                    )}
+                                                    {isServant && canAccessMinistries && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActivePortal('ministries')}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
+                                                        >
+                                                            <Sparkles className="size-3.5 text-amber-300" />
+                                                            <span>My Ministry</span>
+                                                        </button>
+                                                    )}
+                                                    {canAccessAnnouncements && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActivePortal('announcements')}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                                                        >
+                                                            <Megaphone className="size-3.5 text-sky-600" />
+                                                            <span>Announcements</span>
+                                                        </button>
+                                                    )}
+                                                    {canAccessEvents && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActivePortal('events')}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+                                                        >
+                                                            <CalendarDays className="size-3.5 text-amber-600" />
+                                                            <span>Parish Events</span>
+                                                        </button>
+                                                    )}
                                                     {linkedParishioner && (
                                                         <button
                                                             type="button"
@@ -2796,56 +2815,90 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
                                         </div>
 
-                                        {/* Parishioner Self-Service Community Quick Cards */}
+                                        {/* Self-Service / Ministry Quick Cards (Strictly RBAC-gated) */}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePortal('announcements')}
-                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-sky-300 hover:bg-sky-50/40 transition-all cursor-pointer shadow-2xs"
-                                            >
-                                                <div className="flex items-center gap-2 text-sky-700 font-bold text-xs mb-1">
-                                                    <Megaphone className="size-4" />
-                                                    <span>Parish Announcements</span>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500">Latest Mass updates, feasts, and community bulletins.</p>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePortal('appointments')}
-                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-all cursor-pointer shadow-2xs"
-                                            >
-                                                <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs mb-1">
-                                                    <CalendarCheck2 className="size-4" />
-                                                    <span>Office Appointments</span>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500">Book Baptism, Wedding, Blessings, or Certificates.</p>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePortal('events')}
-                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-300 hover:bg-amber-50/40 transition-all cursor-pointer shadow-2xs"
-                                            >
-                                                <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
-                                                    <CalendarDays className="size-4" />
-                                                    <span>Mass &amp; Events Calendar</span>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500">View parish schedules and register for activities.</p>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePortal('households')}
-                                                className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/40 transition-all cursor-pointer shadow-2xs"
-                                            >
-                                                <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs mb-1">
-                                                    <Home className="size-4" />
-                                                    <span>My Household Info</span>
-                                                </div>
-                                                <p className="text-[11px] text-slate-500">
-                                                    {linkedParishioner?.householdName
-                                                        ? `Linked to ${linkedParishioner.householdName}`
-                                                        : 'View your family census details & members.'}
-                                                </p>
-                                            </button>
+                                            {canAccessMinistries && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('ministries')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-violet-300 hover:bg-violet-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-violet-700 font-bold text-xs mb-1">
+                                                        <Sparkles className="size-4" />
+                                                        <span>My Ministry</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">View your assigned ministry roster and schedules.</p>
+                                                </button>
+                                            )}
+                                            {canAccessCheckin && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('checkin')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-300 hover:bg-blue-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-blue-700 font-bold text-xs mb-1">
+                                                        <UserCheck className="size-4" />
+                                                        <span>My Attendance</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">Review your recorded attendance &amp; punctuality ledger.</p>
+                                                </button>
+                                            )}
+                                            {canAccessAnnouncements && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('announcements')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-sky-300 hover:bg-sky-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-sky-700 font-bold text-xs mb-1">
+                                                        <Megaphone className="size-4" />
+                                                        <span>Parish Announcements</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">Latest Mass updates, feasts, and community bulletins.</p>
+                                                </button>
+                                            )}
+                                            {canAccessAppointments && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('appointments')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs mb-1">
+                                                        <CalendarCheck2 className="size-4" />
+                                                        <span>Office Appointments</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">Book Baptism, Wedding, Blessings, or Certificates.</p>
+                                                </button>
+                                            )}
+                                            {canAccessEvents && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('events')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-300 hover:bg-amber-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                                                        <CalendarDays className="size-4" />
+                                                        <span>Mass &amp; Events Calendar</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">View parish schedules and register for activities.</p>
+                                                </button>
+                                            )}
+                                            {canAccessHouseholds && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActivePortal('households')}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/40 transition-all cursor-pointer shadow-2xs"
+                                                >
+                                                    <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs mb-1">
+                                                        <Home className="size-4" />
+                                                        <span>My Household Info</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500">
+                                                        {linkedParishioner?.householdName
+                                                            ? `Linked to ${linkedParishioner.householdName}`
+                                                            : 'View your family census details & members.'}
+                                                    </p>
+                                                </button>
+                                            )}
                                         </div>
 
                                         {/* Main Grid for Parishioner: Assigned Masses + Identity / Protocol Card */}
@@ -3096,7 +3149,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                                         {activeUser.name}
                                                                     </span>
                                                                     <span className="rounded-md bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 text-[9px] uppercase shrink-0">
-                                                                        PARISHIONER
+                                                                        {displayRoleLabel}
                                                                     </span>
                                                                 </div>
                                                                 <div className="text-xs font-semibold text-slate-600 truncate mt-0.5">
@@ -3145,14 +3198,16 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <p className="text-[11px] text-amber-800/90 leading-relaxed">
                                                             For liturgical order, attendance verification is conducted exclusively by authorized Ushers and Administrators at the Altar entrance. Your punctuality rate updates automatically upon check-in.
                                                         </p>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setActivePortal('checkin')}
-                                                            className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
-                                                        >
-                                                            <Clock className="size-3.5 text-amber-700" />
-                                                            <span>View My Attendance Ledger</span>
-                                                        </button>
+                                                        {canAccessCheckin && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setActivePortal('checkin')}
+                                                                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                                                            >
+                                                                <Clock className="size-3.5 text-amber-700" />
+                                                                <span>View My Attendance Ledger</span>
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>

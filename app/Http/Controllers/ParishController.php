@@ -754,7 +754,7 @@ class ParishController extends Controller
                 ], 403);
             }
         } else {
-            if (! $this->checkUserPermission(['record-kiosk-attendance', 'record kiosk attendance', 'access-kiosk-checkin', 'view attendance'])) {
+            if (! $this->checkUserPermission(['record-kiosk-attendance', 'record kiosk attendance', 'access-kiosk-checkin'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized: Your role does not have permission to record kiosk attendance.',
@@ -1928,6 +1928,13 @@ class ParishController extends Controller
      */
     public function apiSetActiveMass(Request $request, $id)
     {
+        if (! $this->checkUserPermission(['manage mass schedules', 'create-mass', 'edit-mass', 'access-kiosk-checkin', 'record-kiosk-attendance'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not have permission to change the active Mass celebration.',
+            ], 403);
+        }
+
         $mass = MassCelebration::find($id);
         if ($mass && ! $mass->is_completed) {
             ParishSetting::set('active_mass_id', $id);
