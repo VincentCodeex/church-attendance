@@ -232,13 +232,7 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                     </div>
                     {isParishioner || !canCheckIn ? (
                         <>
-                            <span className="inline-block rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider mb-1">
-                                Personal Attendance Ledger
-                            </span>
-                            <h2 className="text-xl font-bold font-serif">My Attendance &amp; Punctuality History</h2>
-                            <p className="text-xs text-slate-300">
-                                Read-only view of your recorded liturgical service attendance and punctuality status.
-                            </p>
+                            <h2 className="text-xl font-bold font-serif">My Attendance</h2>
                         </>
                     ) : currentMass ? (
                         <>
@@ -253,12 +247,9 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                     ) : (
                         <>
                             <span className="inline-block rounded-full bg-slate-700/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1 border border-slate-600/50">
-                                Terminal Standby Mode
+                                Standby
                             </span>
-                            <h2 className="text-xl font-bold font-serif text-slate-200">No Liturgical Celebration Scheduled</h2>
-                            <p className="text-xs text-slate-400">
-                                All scheduled masses have concluded or none are scheduled for today. Terminal is awaiting next schedule.
-                            </p>
+                            <h2 className="text-xl font-bold font-serif text-slate-200">No Active Mass Scheduled</h2>
                         </>
                     )}
                 </div>
@@ -327,14 +318,8 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                             </div>
 
                             {/* Notice on Check-in Policy */}
-                            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 space-y-1.5">
-                                <div className="flex items-center gap-1.5 font-bold text-amber-950">
-                                    <AlertCircle className="size-4 text-amber-600 shrink-0" />
-                                    Sanctuary Usher Recording Only
-                                </div>
-                                <p className="text-[11px] text-amber-800 leading-relaxed">
-                                    Self-check-in is disabled. Your attendance and punctuality are officially verified and recorded by the Sanctuary Ushers or Parish Administrators upon entry at the church doors.
-                                </p>
+                            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                                Attendance is recorded by Sanctuary Ushers or Parish Staff at check-in.
                             </div>
 
                             {/* Parishioner's Personal Punctuality Summary */}

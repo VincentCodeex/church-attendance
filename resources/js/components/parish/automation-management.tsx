@@ -380,19 +380,10 @@ export const AutomationManagement: React.FC<AutomationManagementProps> = ({ canM
             {/* Header & Section Title */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
                 <div>
-                    <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md">
-                            SANCTUARY ENGINE
-                        </span>
-                        <span className="text-xs font-semibold text-slate-500">Asia/Manila Timezone</span>
-                    </div>
-                    <h2 className="text-2xl font-bold text-slate-900 font-serif tracking-tight mt-1 flex items-center gap-2.5">
-                        <Activity className="size-6 text-amber-600" />
-                        AUTOMATION &amp; EMAIL MANAGEMENT
+                    <h2 className="text-xl font-bold text-slate-900 font-serif tracking-tight flex items-center gap-2.5">
+                        <Activity className="size-5 text-amber-600" />
+                        Automation &amp; Email
                     </h2>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                        Automated attendance summaries, daily/weekly/monthly reports, Gmail SMTP dispatch, and liturgical activity reminders.
-                    </p>
                 </div>
 
                 {/* Quick Actions Bar */}

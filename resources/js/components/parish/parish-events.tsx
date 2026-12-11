@@ -133,11 +133,8 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Events &amp; Liturgical Calendar
+                        Events
                     </h2>
-                    <p className="text-xs text-slate-500">
-                        Unified schedule of Holy Masses, Fiesta, Recollections, Seminars, Youth Activities &amp; Parish Outreach
-                    </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold">

@@ -296,14 +296,9 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
 
                             {/* Password or 4-Digit PIN */}
                             <div>
-                                <div className="flex items-center justify-between mb-2">
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                        4-Digit PIN / Password
-                                    </label>
-                                    <span className="text-[11px] text-slate-400 font-medium">
-                                        4-digit numerical code
-                                    </span>
-                                </div>
+                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                    4-Digit PIN / Password
+                                </label>
                                 <div className="relative">
                                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                                         <Lock className="size-4.5" />

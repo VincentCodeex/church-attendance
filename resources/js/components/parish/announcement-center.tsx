@@ -137,7 +137,7 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                 <div>
                     <div className="flex items-center gap-2">
                         <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                            Parish Announcement &amp; Information Center
+                            Announcements
                         </h2>
                         {unreadCount > 0 && (
                             <span className="rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-[10px] font-extrabold">
@@ -145,9 +145,6 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                             </span>
                         )}
                     </div>
-                    <p className="text-xs text-slate-500">
-                        Official parish bulletins, Mass schedule advisories, feast days, sacramental notices &amp; urgent alerts
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     <a

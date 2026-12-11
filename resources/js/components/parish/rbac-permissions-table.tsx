@@ -166,17 +166,9 @@ export function RbacPermissionsTable({
                     <span className="text-amber-600 font-bold">Permissions</span>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                            PERMISSIONS MATRIX
-                        </span>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
-                            Permissions
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Inspect, filter, and audit all granular capability tokens across church modules and roles.
-                        </p>
-                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900 font-serif">
+                        Permissions
+                    </h2>
 
                     <div className="flex items-center gap-2">
                         <button

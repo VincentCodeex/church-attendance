@@ -2598,8 +2598,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                                     Verify Your Parishioner Email Address
                                                                 </h3>
                                                             </div>
-                                                            <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
-                                                                To confirm that you truly own <strong className="text-slate-900">{linkedParishioner.email}</strong>, please check your email inbox (or Spam folder) for the <strong>6-digit verification code</strong> sent by Our Lady of Fatima Parish and enter it below.
+                                                            <p className="text-xs text-slate-600 mt-0.5">
+                                                                Enter the 6-digit code sent to <strong className="text-slate-900">{linkedParishioner.email}</strong>.
                                                             </p>
                                                         </div>
                                                     </div>
@@ -2823,11 +2823,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('ministries')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-violet-300 hover:bg-violet-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-violet-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-violet-700 font-bold text-xs">
                                                         <Sparkles className="size-4" />
                                                         <span>My Ministry</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">View your assigned ministry roster and schedules.</p>
                                                 </button>
                                             )}
                                             {canAccessCheckin && (
@@ -2836,11 +2835,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('checkin')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-300 hover:bg-blue-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-blue-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-blue-700 font-bold text-xs">
                                                         <UserCheck className="size-4" />
                                                         <span>My Attendance</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">Review your recorded attendance &amp; punctuality ledger.</p>
                                                 </button>
                                             )}
                                             {canAccessAnnouncements && (
@@ -2849,11 +2847,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('announcements')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-sky-300 hover:bg-sky-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-sky-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-sky-700 font-bold text-xs">
                                                         <Megaphone className="size-4" />
-                                                        <span>Parish Announcements</span>
+                                                        <span>Announcements</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">Latest Mass updates, feasts, and community bulletins.</p>
                                                 </button>
                                             )}
                                             {canAccessAppointments && (
@@ -2862,11 +2859,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('appointments')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs">
                                                         <CalendarCheck2 className="size-4" />
-                                                        <span>Office Appointments</span>
+                                                        <span>Appointments</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">Book Baptism, Wedding, Blessings, or Certificates.</p>
                                                 </button>
                                             )}
                                             {canAccessEvents && (
@@ -2875,11 +2871,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('events')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-300 hover:bg-amber-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-amber-700 font-bold text-xs">
                                                         <CalendarDays className="size-4" />
-                                                        <span>Mass &amp; Events Calendar</span>
+                                                        <span>Events Calendar</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">View parish schedules and register for activities.</p>
                                                 </button>
                                             )}
                                             {canAccessHouseholds && (
@@ -2888,15 +2883,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                     onClick={() => setActivePortal('households')}
                                                     className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/40 transition-all cursor-pointer shadow-2xs"
                                                 >
-                                                    <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs mb-1">
+                                                    <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs">
                                                         <Home className="size-4" />
-                                                        <span>My Household Info</span>
+                                                        <span>{linkedParishioner?.householdName || 'My Household'}</span>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500">
-                                                        {linkedParishioner?.householdName
-                                                            ? `Linked to ${linkedParishioner.householdName}`
-                                                            : 'View your family census details & members.'}
-                                                    </p>
                                                 </button>
                                             )}
                                         </div>
@@ -3189,26 +3179,17 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         </div>
                                                     </div>
 
-                                                    {/* Sanctuary Usher Protocol Notice */}
-                                                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 space-y-2">
-                                                        <div className="font-bold flex items-center gap-1.5 text-amber-950">
-                                                            <AlertCircle className="size-4 text-amber-700 shrink-0" />
-                                                            <span>Sanctuary Check-In Protocol</span>
-                                                        </div>
-                                                        <p className="text-[11px] text-amber-800/90 leading-relaxed">
-                                                            For liturgical order, attendance verification is conducted exclusively by authorized Ushers and Administrators at the Altar entrance. Your punctuality rate updates automatically upon check-in.
-                                                        </p>
-                                                        {canAccessCheckin && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setActivePortal('checkin')}
-                                                                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
-                                                            >
-                                                                <Clock className="size-3.5 text-amber-700" />
-                                                                <span>View My Attendance Ledger</span>
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                    {/* Sanctuary Attendance Button */}
+                                                    {canAccessCheckin && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActivePortal('checkin')}
+                                                            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100/70 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                                                        >
+                                                            <Clock className="size-3.5 text-amber-700" />
+                                                            <span>View My Attendance</span>
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>

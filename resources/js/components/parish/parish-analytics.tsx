@@ -75,10 +75,10 @@ export const ParishAnalytics: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Reports &amp; Community Analytics
+                        Analytics
                     </h2>
                     <p className="text-xs text-slate-500">
-                        Live demographics, household statistics, appointment KPIs &amp; ministry participation &bull; Updated {data.generated_at}
+                        Updated {data.generated_at}
                     </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">

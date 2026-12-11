@@ -307,14 +307,9 @@ export function RbacUserAccess({
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif">
-                            User Management
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Manage system accounts, role assignments, account status, and credential resets.
-                        </p>
-                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900 font-serif">
+                        User Management
+                    </h2>
 
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                         <button

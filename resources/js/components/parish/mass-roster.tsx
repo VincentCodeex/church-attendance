@@ -285,11 +285,8 @@ export const MassRoster: React.FC<MassRosterProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-serif tracking-tight">
-                        Mass Celebrations &amp; Liturgical Rosters
+                        Mass Schedules &amp; Rosters
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                        Liturgical ministry standards (Altar Server: 5–7, Choir: 10–20+, Lectors: 3, EMHC: 4–8+, AV: 2, SocCom: 2, Musicians: 2) &bull; MySQL backed
-                    </p>
                 </div>
 
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -936,11 +933,8 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <h3 className="font-black text-lg text-slate-900 font-serif">
-                                    Schedule New Mass Celebration
+                                    Schedule New Mass
                                 </h3>
-                                <p className="text-xs text-slate-500">
-                                    Configure celebration details &amp; set required ministers per liturgical standards
-                                </p>
                             </div>
                             <button
                                 type="button"

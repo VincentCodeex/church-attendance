@@ -148,11 +148,8 @@ export const MinistryManagement: React.FC<MinistryManagementProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Ministries &amp; Multi-Ministry Roster
+                        Ministries
                     </h2>
-                    <p className="text-xs text-slate-500">
-                        Manage Altar Servers, Lourdes, Choir, Readers, SOCOM &amp; more &bull; Parishioners may serve in 0, 1, or multiple ministries
-                    </p>
                 </div>
                 {canManage && (
                     <button

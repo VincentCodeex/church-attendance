@@ -660,11 +660,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parishioner Directory &amp; Community Registry
+                        Parishioners
                     </h2>
-                    <p className="text-xs text-slate-500">
-                        All registered parishioners (ministry &amp; non-ministry) across 5 zones &amp; 24 GKK communities &bull; RA 10173 Protected
-                    </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -924,10 +921,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <tr>
                                     <td colSpan={9} className="py-12 text-center text-slate-400">
                                         <Users className="size-8 mx-auto text-slate-300 mb-2" />
-                                        <p className="font-semibold text-slate-600">No parishioners found in the database.</p>
-                                        <p className="text-[11px] text-slate-400 mt-1">
-                                            Click &quot;Register New Parishioner&quot; above to add members with their respective Zone and GKK community!
-                                        </p>
+                                        <p className="font-semibold text-slate-600">No parishioners found.</p>
                                         {canRegister && (
                                             <button
                                                 type="button"
@@ -1249,7 +1243,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base font-serif">Edit Parishioner</h3>
-                                <p className="text-xs text-slate-500">Update member credentials in roster</p>
                             </div>
                             <button
                                 type="button"
@@ -1464,7 +1457,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             </div>
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base">Delete Parishioner</h3>
-                                <p className="text-xs text-slate-500">This action will remove member and login record</p>
                             </div>
                         </div>
 
@@ -1500,10 +1492,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
                     <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div>
-                                <h3 className="font-bold text-slate-900 text-base font-serif">Register New Parishioner</h3>
-                                <p className="text-xs text-slate-500">Official parish registry entry &bull; All fields are strictly required</p>
-                            </div>
+                            <h3 className="font-bold text-slate-900 text-base font-serif">Register New Parishioner</h3>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -1514,17 +1503,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             >
                                 <X className="size-4.5" />
                             </button>
-                        </div>
-
-                        {/* Real Mailbox Verification Notice */}
-                        <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 text-xs text-indigo-950 flex items-start gap-2.5">
-                            <ShieldCheck className="size-4.5 text-indigo-600 shrink-0 mt-0.5" />
-                            <div>
-                                <div className="font-bold text-indigo-900">Real Email Ownership Verification</div>
-                                <div className="mt-0.5 text-[11px] text-indigo-800 leading-relaxed">
-                                    A 48-hour secure signed verification link will be immediately delivered to this email address via SMTP. The parishioner must open their inbox and click the verification link to prove ownership. Until clicked, their status will remain <strong>Pending Verification</strong>.
-                                </div>
-                            </div>
                         </div>
 
                         {/* Validation Error Alert Banner */}
@@ -1541,16 +1519,13 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         <form onSubmit={handleCreateMember} className="space-y-4 text-xs">
                             {/* Full Name */}
                             <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="block font-bold text-slate-700">
-                                        Full Name <span className="text-rose-500">*</span>
-                                    </label>
-                                    <span className="text-[10px] font-semibold text-slate-400">Required</span>
-                                </div>
+                                <label className="block font-bold text-slate-700 mb-1">
+                                    Full Name <span className="text-rose-500">*</span>
+                                </label>
                                 <input
                                     type="text"
                                     required
-                                    placeholder="e.g. Maria Teresa Santos"
+                                    placeholder="Maria Teresa Santos"
                                     value={newName}
                                     onChange={(e) => {
                                         setNewName(e.target.value);
@@ -1563,12 +1538,9 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             {/* Zone & GKK */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Pastoral Zone <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
-                                    </div>
+                                    <label className="block font-bold text-slate-700 mb-1">
+                                        Pastoral Zone <span className="text-rose-500">*</span>
+                                    </label>
                                     <select
                                         value={newZone}
                                         required
@@ -1584,12 +1556,9 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
 
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            GKK Chapel Community <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-slate-400">Required</span>
-                                    </div>
+                                    <label className="block font-bold text-slate-700 mb-1">
+                                        GKK Chapel Community <span className="text-rose-500">*</span>
+                                    </label>
                                     <select
                                         value={newGkk}
                                         required
@@ -1611,12 +1580,9 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             {/* Ministry & 4-Digit PIN */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Assigned Ministry
-                                        </label>
-                                        <span className="text-[10px] font-semibold text-emerald-600">Optional</span>
-                                    </div>
+                                    <label className="block font-bold text-slate-700 mb-1">
+                                        Assigned Ministry
+                                    </label>
                                     <select
                                         value={newMinistry}
                                         onChange={(e) => {
@@ -1636,7 +1602,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="block font-bold text-slate-700">
-                                            4-Digit Kiosk PIN <span className="text-rose-500">*</span>
+                                            4-Digit PIN <span className="text-rose-500">*</span>
                                         </label>
                                         <span className={`text-[10px] font-mono font-bold ${
                                             newPin.length === 4
@@ -1645,7 +1611,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 ? 'text-amber-600'
                                                 : 'text-slate-400'
                                         }`}>
-                                            {newPin.length === 4 ? '✓ 4 digits' : `${newPin.length}/4 digits`}
+                                            {newPin.length}/4
                                         </span>
                                     </div>
                                     <input
@@ -1653,7 +1619,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         inputMode="numeric"
                                         maxLength={4}
                                         required
-                                        placeholder="e.g. 1917 (4 digits required)"
+                                        placeholder="1234"
                                         value={newPin}
                                         onChange={(e) => {
                                             const val = e.target.value.replace(/\D/g, '').slice(0, 4);
@@ -1666,31 +1632,15 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 : 'border-slate-300 focus:ring-[#15284b]'
                                         }`}
                                     />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        Strictly 4 numbers. Used for sanctuary kiosk PIN attendance check-in.
-                                    </p>
                                 </div>
                             </div>
 
                             {/* Contact Details: Email & 11-digit phone */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label className="block font-bold text-slate-700">
-                                            Email Address <span className="text-rose-500">*</span>
-                                        </label>
-                                        <span className={`text-[10px] font-bold ${
-                                            /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
-                                                ? 'text-emerald-600'
-                                                : newEmail.length > 0
-                                                ? 'text-amber-600'
-                                                : 'text-slate-400'
-                                        }`}>
-                                            {/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(newEmail)
-                                                ? '✓ Valid email format'
-                                                : 'Real email required'}
-                                        </span>
-                                    </div>
+                                    <label className="block font-bold text-slate-700 mb-1">
+                                        Email Address <span className="text-rose-500">*</span>
+                                    </label>
                                     <input
                                         type="email"
                                         required
@@ -1706,15 +1656,12 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 : 'border-slate-300 focus:ring-[#15284b]'
                                         }`}
                                     />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        An active mailbox is required. A verification link will be delivered via SMTP.
-                                    </p>
                                 </div>
 
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="block font-bold text-slate-700">
-                                            Contact Phone (11 Digits) <span className="text-rose-500">*</span>
+                                            Contact Phone <span className="text-rose-500">*</span>
                                         </label>
                                         <span className={`text-[10px] font-mono font-bold ${
                                             newPhone.length === 11 && newPhone.startsWith('09')
@@ -1723,9 +1670,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 ? 'text-amber-600'
                                                 : 'text-slate-400'
                                         }`}>
-                                            {newPhone.length === 11 && newPhone.startsWith('09')
-                                                ? '✓ 11 digits'
-                                                : `${newPhone.length}/11 digits`}
+                                            {newPhone.length}/11
                                         </span>
                                     </div>
                                     <input
@@ -1746,9 +1691,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                                 : 'border-slate-300 focus:ring-[#15284b]'
                                         }`}
                                     />
-                                    <p className="text-[10px] text-slate-500 mt-1">
-                                        Philippine mobile number starting with 09 (11 digits required).
-                                    </p>
                                 </div>
                             </div>
 
@@ -1837,7 +1779,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         className="mt-0.5 rounded border-slate-300 text-[#15284b]"
                                     />
                                     <span>
-                                        <strong>Data Privacy Consent (RA 10173):</strong> Parishioner consents to Our Lady of Fatima Parish processing this record solely for pastoral administration, sacrament scheduling, and parish communication.
+                                        Data Privacy Consent (RA 10173)
                                     </span>
                                 </label>
                             </div>
@@ -1877,7 +1819,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                                 <div>
                                     <h3 className="font-bold text-slate-900 text-base font-serif">Email Verification Status</h3>
-                                    <p className="text-[11px] text-slate-500">Mailbox ownership &amp; SMTP deliverability verification</p>
                                 </div>
                             </div>
                             <button
@@ -2014,8 +1955,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     </div>
                                 </div>
 
-                                <div className="text-[11px] text-amber-900/85 leading-relaxed">
-                                    The parishioner can verify by entering this code at{' '}
+                                <div className="text-[11px] text-amber-900/85">
+                                    Verify at{' '}
                                     <a
                                         href="/parish/verify-code"
                                         target="_blank"
@@ -2024,44 +1965,10 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     >
                                         /parish/verify-code <ExternalLink className="size-3" />
                                     </a>{' '}
-                                    or clicking their email link. As Super Admin, you can also click <strong>Verify Now</strong> to verify directly.
+                                    or click <strong>Verify Now</strong>.
                                 </div>
                             </div>
                         )}
-
-                        {/* Local Dev & Real Inbox Delivery Helper Notice */}
-                        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 flex items-start gap-2.5">
-                            <AlertCircle className="size-4 text-slate-500 shrink-0 mt-0.5" />
-                            <div>
-                                <span className="font-bold text-slate-800">Email Delivery Notice: </span>
-                                If your system is currently using <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">MAIL_MAILER=log</code>, messages are recorded in <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">storage/logs/laravel.log</code> instead of external inboxes. To send directly to Gmail inboxes, configure your Google App Password in <code className="text-slate-900 font-mono text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">.env</code>.
-                            </div>
-                        </div>
-
-                        {/* Security & Deliverability Shield Checklist */}
-                        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
-                            <span className="block text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                System Deliverability &amp; Anti-Fraud Controls
-                            </span>
-                            <div className="grid grid-cols-2 gap-2 text-[11px]">
-                                <div className="flex items-center gap-1.5 text-slate-700">
-                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
-                                    <span>RFC Format Verified</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 text-slate-700">
-                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
-                                    <span>DNS / MX Records Checked</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 text-slate-700">
-                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
-                                    <span>Disposable Mail Blocked</span>
-                                </div>
-                                <div className="flex items-center gap-1.5 text-slate-700">
-                                    <Check className="size-3.5 text-emerald-600 shrink-0" />
-                                    <span>HMAC-Signed 48h URL</span>
-                                </div>
-                            </div>
-                        </div>
 
                         {/* Modal Action Buttons */}
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -2104,10 +2011,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
                     <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div>
-                                <h3 className="font-bold text-slate-900 text-base font-serif">Correct Email Address</h3>
-                                <p className="text-xs text-slate-500">Update mailbox address and re-dispatch verification</p>
-                            </div>
+                            <h3 className="font-bold text-slate-900 text-base font-serif">Correct Email Address</h3>
                             <button
                                 type="button"
                                 onClick={() => setCorrectingMember(null)}
@@ -2115,17 +2019,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             >
                                 <X className="size-4.5" />
                             </button>
-                        </div>
-
-                        {/* Notice Alert */}
-                        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
-                            <AlertCircle className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
-                            <div>
-                                <div className="font-bold text-amber-900">Verification Reset Notice</div>
-                                <div className="mt-0.5 text-[11px] text-amber-800 leading-relaxed">
-                                    Updating the email address resets verification status to <strong>Pending Verification</strong>, runs DNS/MX existence checks on the new domain, and immediately delivers a fresh 48-hour verification link.
-                                </div>
-                            </div>
                         </div>
 
                         {correctEmailError && (
@@ -2153,7 +2046,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <input
                                     type="email"
                                     required
-                                    placeholder="correct.parishioner@example.com"
+                                    placeholder="parishioner@example.com"
                                     value={correctedEmailInput}
                                     onChange={(e) => {
                                         setCorrectedEmailInput(e.target.value);
@@ -2161,9 +2054,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     }}
                                     className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                                 />
-                                <p className="text-[10px] text-slate-500 mt-1">
-                                    Must be an active, deliverable mailbox. Disposable email providers will be rejected.
-                                </p>
                             </div>
 
                             <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
@@ -2307,7 +2197,6 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base font-serif">Import Parishioners (CSV)</h3>
-                                <p className="text-xs text-slate-500">Bulk upload registered parish members without duplicates</p>
                             </div>
                             <button
                                 type="button"

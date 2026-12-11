@@ -186,17 +186,9 @@ export function RbacRolesMatrix({
                     <span className="text-amber-600 font-bold">Roles</span>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                            ROLE MATRIX
-                        </span>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
-                            Roles
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Shape permission bundles with a clearer, more reviewable view of who can do what in the parish system.
-                        </p>
-                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900 font-serif">
+                        Roles
+                    </h2>
 
                     <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs font-bold text-amber-900 self-start sm:self-auto">
                         <Lock className="size-3.5 text-amber-600" />

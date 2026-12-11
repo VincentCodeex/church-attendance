@@ -230,13 +230,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
-                        Parish Office Appointment System
+                        Appointments
                     </h2>
-                    <p className="text-xs text-slate-500">
-                        {canManage
-                            ? 'Approve, reschedule, or manage Baptism, Wedding, Funeral, Blessing & Parish Consultation schedules'
-                            : 'Request an appointment with the Parish Office — appointments become confirmed upon staff approval'}
-                    </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     {canManage && (

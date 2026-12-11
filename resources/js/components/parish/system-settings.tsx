@@ -84,17 +84,9 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                     <span className="text-amber-600 font-bold">Parish Settings</span>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                            SYSTEM CONFIGURATION
-                        </span>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
-                            Parish &amp; Sanctuary Settings
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Configure parish jurisdiction, liturgical season parameters, and attendance grace period thresholds.
-                        </p>
-                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900 font-serif">
+                        System Settings
+                    </h2>
                 </div>
             </div>
 
@@ -120,10 +112,7 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
                     <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
                         <Church className="size-5 text-indigo-600" />
-                        <div>
-                            <h3 className="text-sm font-bold text-slate-900">Parish Identity &amp; Jurisdiction</h3>
-                            <p className="text-[11px] text-slate-500">Official parish credentials displayed across ID passes and bulletin headers</p>
-                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">Parish Identity</h3>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -159,10 +148,7 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
                     <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
                         <Clock className="size-5 text-amber-600" />
-                        <div>
-                            <h3 className="text-sm font-bold text-slate-900">Liturgy &amp; Attendance Timing Rules</h3>
-                            <p className="text-[11px] text-slate-500">Punctuality criteria and real-time status thresholds for Mass check-in</p>
-                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">Liturgy &amp; Attendance Timing</h3>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -199,9 +185,6 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                                 disabled={!canManageSettings}
                                 className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
                             />
-                            <span className="text-[10px] text-slate-400 mt-0.5 block">
-                                Minutes after start considered &quot;Grace Period&quot;
-                            </span>
                         </div>
 
                         <div>
@@ -217,9 +200,6 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                                 disabled={!canManageSettings}
                                 className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
                             />
-                            <span className="text-[10px] text-slate-400 mt-0.5 block">
-                                Beyond this time check-ins are tagged Late
-                            </span>
                         </div>
                     </div>
                 </div>
@@ -228,10 +208,7 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
                     <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
                         <Mail className="size-5 text-emerald-600" />
-                        <div>
-                            <h3 className="text-sm font-bold text-slate-900">Parish Communications</h3>
-                            <p className="text-[11px] text-slate-500">Contact details embedded in bulletins and notifications</p>
-                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">Contact Information</h3>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

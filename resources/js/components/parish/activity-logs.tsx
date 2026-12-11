@@ -67,17 +67,9 @@ export const ActivityLogs: React.FC<ActivityLogsProps> = ({ logs, onRefresh }) =
                     <span className="text-amber-600 font-bold">Activity Logs</span>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                            AUDIT &amp; SECURITY TRAIL
-                        </span>
-                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
-                            System Activity Logs
-                        </h2>
-                        <p className="text-xs text-slate-600">
-                            Real-time immutable audit records of all logins, member updates, attendance check-ins, and permission changes.
-                        </p>
-                    </div>
+                    <h2 className="text-2xl font-bold text-slate-900 font-serif">
+                        Activity Logs
+                    </h2>
 
                     {onRefresh && (
                         <button
