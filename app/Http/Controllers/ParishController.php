@@ -2615,9 +2615,20 @@ class ParishController extends Controller
                 'avatar_color' => $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN ? 'bg-amber-600' : 'bg-indigo-600',
             ]);
             $user->update(['admin_id' => $admin->id]);
-        } elseif (in_array($canonicalDisplay, [RoleSynchronizationService::ROLE_SERVANT, RoleSynchronizationService::ROLE_PARISHIONER], true) && ! empty($user->admin_id)) {
-            // If Super Admin explicitly reassigns a Staff member to Servant/Parishioner, clear their admin_id link
-            $user->update(['admin_id' => null]);
+        } elseif (in_array($canonicalDisplay, [RoleSynchronizationService::ROLE_SERVANT, RoleSynchronizationService::ROLE_PARISHIONER], true)) {
+            // If Super Admin explicitly reassigns a Staff member to Servant/Parishioner,
+            // remove their non-protected Admin record so RoleSynchronizationService does NOT re-promote them to Staff on login.
+            if (! empty($user->admin_id) && $user->admin_id !== 'admin-1') {
+                Admin::where('id', $user->admin_id)->delete();
+            }
+            if (! empty($user->email)) {
+                Admin::where('id', '!=', 'admin-1')
+                    ->whereRaw('LOWER(email) = ?', [strtolower(trim($user->email))])
+                    ->delete();
+            }
+            if (! empty($user->admin_id)) {
+                $user->update(['admin_id' => null]);
+            }
         }
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();

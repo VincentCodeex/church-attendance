@@ -288,7 +288,20 @@ class RbacAdministrationAuditTest extends TestCase
             'pin' => '8899',
         ])->assertOk();
 
-        // 7. Activity logs recorded all administrative mutations
+        // 7. Demoting Staff (with an Admin record) deletes stale Admin row so login NEVER re-promotes back to Staff
+        $this->actingAs($this->superAdmin)
+            ->putJson("/api/parish/users/{$createdUserId}/role", ['role' => 'Parishioner'])
+            ->assertOk();
+
+        $demotedLogin = $this->postJson('/api/parish/login', [
+            'identifier' => 'secretary.updated@fatimaparish.ph',
+            'pin' => '8899',
+        ])->assertOk();
+
+        $this->assertSame('parishioner', $demotedLogin->json('user.role'));
+        $this->assertSame(['Parishioner'], $demotedLogin->json('user.roles'));
+
+        // 8. Activity logs recorded all administrative mutations
         $this->assertTrue(ActivityLog::where('action', 'UPDATE_USER')->exists());
         $this->assertTrue(ActivityLog::where('action', 'TOGGLE_USER_STATUS')->exists());
         $this->assertTrue(ActivityLog::where('action', 'RESET_USER_PASSWORD')->exists());

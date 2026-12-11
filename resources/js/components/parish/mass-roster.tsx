@@ -399,7 +399,7 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                                             <span>View All Parish Masses</span>
                                         </button>
                                     )
-                                ) : (
+                                ) : canScheduleMass ? (
                                     <button
                                         type="button"
                                         onClick={() => setShowNewMassModal(true)}
@@ -408,7 +408,7 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                                         <Plus className="size-4 text-amber-300" />
                                         <span>Schedule New Mass Now</span>
                                     </button>
-                                )}
+                                ) : null}
                                 {completedMasses.length > 0 && (
                                     <button
                                         type="button"
@@ -498,7 +498,7 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                                             </div>
 
                                             {/* Quick Preset Buttons (Normal Mass: LML 6, Lourdes 6, Usher 3 / High Mass: LML 12, Lourdes 8, Usher 6) */}
-                                            {!isParishioner && (
+                                            {!isParishioner && canUpdateMassAssignments && (
                                                 <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200 shadow-2xs">
                                                     <span className="text-[10px] font-bold text-slate-500 uppercase px-1">Preset:</span>
                                                     <button
@@ -578,7 +578,7 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                                                                 <span className="rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-800 shadow-2xs">
                                                                     Req: {slot.requiredCount}
                                                                 </span>
-                                                                {!isParishioner && (
+                                                                {!isParishioner && canUpdateMassAssignments && (
                                                                     <div className="flex items-center gap-0.5">
                                                                         <button
                                                                             type="button"
@@ -648,14 +648,14 @@ export const MassRoster: React.FC<MassRosterProps> = ({
                                                         <span className="text-[10px] text-slate-500 font-mono">
                                                             Checked-In: <strong>{checkedInCount}/{slot.requiredCount}</strong>
                                                         </span>
-                                                        {isParishioner ? (
+                                                        {isParishioner || !canUpdateMassAssignments ? (
                                                             linkedParishionerId && slot.assignedMemberIds.includes(linkedParishionerId) ? (
                                                                 <span className="rounded-lg bg-emerald-100 text-emerald-800 font-bold px-2 py-1 text-[10px] inline-flex items-center gap-1 border border-emerald-300 shadow-2xs">
                                                                     <CheckCircle2 className="size-3" /> Your Assignment
                                                                 </span>
                                                             ) : (
                                                                 <span className="text-[10px] text-slate-400 italic">
-                                                                    Not Assigned
+                                                                    {isParishioner ? 'Not Assigned' : 'Read-only'}
                                                                 </span>
                                                             )
                                                         ) : (
