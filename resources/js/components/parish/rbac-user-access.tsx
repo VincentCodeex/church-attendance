@@ -18,8 +18,6 @@ import {
 import { RbacUser, ParishRole } from '@/types/parish';
 import { apiUpdateUserRole, apiCreateRbacAdmin, apiSyncAllRoles } from '@/lib/parish-api';
 import { ParishState } from '@/lib/parish-store';
-import { PaginationBar } from '@/components/parish/pagination-bar';
-import { isValidEmail, isValidPersonName, isValidPin, sanitizeDigits, sanitizePersonName } from '@/lib/validation';
 
 interface RbacUserAccessProps {
     users: RbacUser[];
@@ -36,8 +34,6 @@ export function RbacUserAccess({
 }: RbacUserAccessProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [roleFilter, setRoleFilter] = useState<string>('all');
-    const [currentPage, setCurrentPage] = useState(1);
-    const pageSize = 10;
     const [showAddAdminModal, setShowAddAdminModal] = useState(false);
 
     // Add Staff / Super Admin Form
@@ -120,19 +116,16 @@ export function RbacUserAccess({
         }
     };
 
-    // Handle Create Super Admin or Staff
+    // Handle Create Super Admin or Admin
     const handleCreateAdmin = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!isValidPersonName(newAdminName)) {
-            setErrorMessage('Full name must contain letters and valid name punctuation only.');
+        if (!newAdminName.trim() || !newAdminEmail.trim() || !newAdminPin.trim()) {
+            setErrorMessage('Please fill in all required fields.');
             return;
         }
-        if (!isValidEmail(newAdminEmail)) {
-            setErrorMessage('Enter a valid email address.');
-            return;
-        }
-        if (!isValidPin(newAdminPin)) {
-            setErrorMessage('PIN must be exactly 4 numeric digits.');
+
+        if (newAdminPin.length !== 4 || !/^\d{4}$/.test(newAdminPin)) {
+            setErrorMessage('PIN must be exactly 4 digits.');
             return;
         }
 
@@ -163,22 +156,30 @@ export function RbacUserAccess({
         }
     };
 
-    const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
-    const safePage = Math.min(currentPage, totalPages);
-    const paginatedUsers = filteredUsers.slice((safePage - 1) * pageSize, safePage * pageSize);
-
     return (
-        <div className="space-y-5">
-            {/* Clean Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-lg font-bold text-slate-900 font-serif">
-                        Users
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                        {users.length} accounts across 4 roles
-                    </p>
+        <div className="space-y-6">
+            {/* Header & Breadcrumbs */}
+            <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <span>Dashboard</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span>Admin</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span className="text-amber-600 font-bold">User Access Control</span>
                 </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
+                    <div>
+                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                            ACCESS CONTROL &amp; APPOINTMENTS
+                        </span>
+                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
+                            User Role Assignment
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                            Fr. Larry’s Parishioner &amp; Officer Access Control Panel. Change any user&apos;s role and appoint co-administrators anytime.
+                        </p>
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                         <button
@@ -203,6 +204,7 @@ export function RbacUserAccess({
                         </button>
                     </div>
                 </div>
+            </div>
 
             {successMessage && (
                 <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-bold text-emerald-800 shadow-xs">
@@ -309,7 +311,7 @@ export function RbacUserAccess({
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-xs">
-                            {paginatedUsers.map((user) => {
+                            {filteredUsers.map((user) => {
                                 const isSuperAdmin = user.role === 'super_admin';
 
                                 return (
@@ -417,13 +419,6 @@ export function RbacUserAccess({
                         </tbody>
                     </table>
                 </div>
-                <PaginationBar
-                    currentPage={safePage}
-                    totalItems={filteredUsers.length}
-                    pageSize={pageSize}
-                    onPageChange={setCurrentPage}
-                    itemLabel="users"
-                />
             </div>
 
             {/* =========================================================================
@@ -464,9 +459,9 @@ export function RbacUserAccess({
                                 </label>
                                 <input
                                     type="text"
-                                    placeholder="e.g. Fr. Assistant Pastor"
+                                    placeholder="e.g. Fr. Assistant Pastor / Bro. Sacristan Head"
                                     value={newAdminName}
-                                    onChange={(e) => setNewAdminName(sanitizePersonName(e.target.value))}
+                                    onChange={(e) => setNewAdminName(e.target.value)}
                                     required
                                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                                 />

@@ -197,32 +197,13 @@ export const MassRoster: React.FC<MassRosterProps> = ({
 
     const handleCreateMass = (e: React.FormEvent) => {
         e.preventDefault();
-        const trimmedName = massName.trim();
-        const trimmedPresider = massPresider.trim();
-        const timeRegex = /^\d{1,2}:\d{2}(\s?(AM|PM))?$/i;
-        if (!trimmedName || trimmedName.length < 3) {
-            alert('Please enter a Mass title of at least 3 characters.');
-            return;
-        }
-        if (!massDate) {
-            alert('Please select a valid Mass date.');
-            return;
-        }
-        if (!timeRegex.test(massTime.trim())) {
-            alert('Mass time must use HH:MM or HH:MM AM/PM format.');
-            return;
-        }
-        if (trimmedPresider && !/^[\p{L}\s.\-',]+$/u.test(trimmedPresider)) {
-            alert('Presider name contains invalid characters.');
-            return;
-        }
         const newMass: MassCelebration = {
             id: `mass-${Date.now()}`,
-            name: trimmedName,
-            season: massSeason.trim(),
+            name: massName || 'Sunday Liturgical Celebration',
+            season: massSeason,
             date: massDate,
-            time: massTime.trim(),
-            presider: trimmedPresider || "Fr. Hermes 'Larry' Sabud, SM",
+            time: massTime,
+            presider: massPresider,
             language: massLanguage,
             typeBadge: massTypeBadge,
             isCompleted: false,
@@ -303,11 +284,11 @@ export const MassRoster: React.FC<MassRosterProps> = ({
             {/* Header & View Switcher */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
-                        Mass Schedules
+                    <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-serif tracking-tight">
+                        Mass Celebrations &amp; Liturgical Rosters
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                        {upcomingMasses.length} upcoming &bull; {completedMasses.length} completed
+                        Liturgical ministry standards (Altar Server: 5–7, Choir: 10–20+, Lectors: 3, EMHC: 4–8+, AV: 2, SocCom: 2, Musicians: 2) &bull; MySQL backed
                     </p>
                 </div>
 

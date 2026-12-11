@@ -51,20 +51,12 @@ class MinistryController extends Controller
     {
         $this->authorizeManage($request);
 
-        $request->merge([
-            'name' => trim((string) $request->input('name', '')),
-            'description' => $request->filled('description') ? trim((string) $request->input('description')) : null,
-            'meeting_schedule' => $request->filled('meeting_schedule') ? trim((string) $request->input('meeting_schedule')) : null,
-        ]);
-
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:120', 'unique:ministries,name', 'regex:/^[\p{L}\s&\-\'\/()]+$/u'],
+            'name' => 'required|string|min:2|max:120|unique:ministries,name',
             'description' => 'nullable|string|max:1000',
             'coordinator_parishioner_id' => 'nullable|string|exists:parishioners,id',
             'coordinator_name' => 'nullable|string|max:150',
             'meeting_schedule' => 'nullable|string|max:255',
-        ], [
-            'name.regex' => 'Ministry name must contain letters and valid punctuation only.',
         ]);
 
         $coordName = $validated['coordinator_name'] ?? null;

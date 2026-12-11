@@ -15,7 +15,6 @@ import {
 import { ParishSystemSettings, LiturgicalSeason } from '@/types/parish';
 import { apiSaveSettings } from '@/lib/parish-api';
 import { ParishState } from '@/lib/parish-store';
-import { isNotBlank, isValidEmail } from '@/lib/validation';
 
 interface SystemSettingsProps {
     settings?: ParishSystemSettings;
@@ -49,40 +48,18 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
             setFeedback({ type: 'error', message: 'You do not have permission to manage settings.' });
             return;
         }
-        if (!isNotBlank(parishName) || parishName.trim().length < 3) {
-            setFeedback({ type: 'error', message: 'Parish Name must be at least 3 characters.' });
-            return;
-        }
-        if (!isNotBlank(diocese) || diocese.trim().length < 3) {
-            setFeedback({ type: 'error', message: 'Diocese name must be at least 3 characters.' });
-            return;
-        }
-        const gp = Number(gracePeriod);
-        const lt = Number(lateThreshold);
-        if (!Number.isInteger(gp) || gp < 0 || gp > 120) {
-            setFeedback({ type: 'error', message: 'Grace period must be a whole number between 0 and 120 minutes.' });
-            return;
-        }
-        if (!Number.isInteger(lt) || lt < 1 || lt > 240) {
-            setFeedback({ type: 'error', message: 'Late threshold must be a whole number between 1 and 240 minutes.' });
-            return;
-        }
-        if (!isValidEmail(contactEmail)) {
-            setFeedback({ type: 'error', message: 'Please enter a valid contact email address.' });
-            return;
-        }
 
         setIsSaving(true);
         setFeedback(null);
         try {
             const res = await apiSaveSettings({
-                parishName: parishName.trim(),
-                diocese: diocese.trim(),
+                parishName,
+                diocese,
                 liturgicalSeason: season,
-                gracePeriodMinutes: gp,
-                lateThresholdMinutes: lt,
-                contactEmail: contactEmail.trim().toLowerCase(),
-                contactPhone: contactPhone.trim(),
+                gracePeriodMinutes: Number(gracePeriod),
+                lateThresholdMinutes: Number(lateThreshold),
+                contactEmail,
+                contactPhone,
             });
             if (res.state) {
                 onStateChange(res.state);
@@ -96,15 +73,29 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({
     };
 
     return (
-        <div className="space-y-5">
-            {/* Header */}
-            <div>
-                <h2 className="text-lg font-bold text-slate-900 font-serif">
-                    Settings
-                </h2>
-                <p className="text-xs text-slate-500">
-                    Parish information, liturgical season, and attendance thresholds
-                </p>
+        <div className="space-y-6">
+            {/* Header & Breadcrumbs */}
+            <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <span>Dashboard</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span>System Maintenance</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span className="text-amber-600 font-bold">Parish Settings</span>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
+                    <div>
+                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                            SYSTEM CONFIGURATION
+                        </span>
+                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
+                            Parish &amp; Sanctuary Settings
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                            Configure parish jurisdiction, liturgical season parameters, and attendance grace period thresholds.
+                        </p>
+                    </div>
+                </div>
             </div>
 
             {feedback && (

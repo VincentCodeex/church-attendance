@@ -12,7 +12,6 @@ import {
     Shield,
 } from 'lucide-react';
 import { MinistryRecord, Parishioner } from '@/types/parish';
-import { isValidFamilyName, sanitizeFamilyName } from '@/lib/validation';
 import {
     apiAddMinistryMember,
     apiCreateMinistry,
@@ -73,11 +72,6 @@ export const MinistryManagement: React.FC<MinistryManagementProps> = ({
 
     const handleSaveMinistry = async (e: React.FormEvent) => {
         e.preventDefault();
-        setFeedback(null);
-        if (!isValidFamilyName(mName) || mName.trim().length < 2) {
-            setFeedback({ type: 'error', text: 'Ministry name must contain letters and valid punctuation only.' });
-            return;
-        }
         try {
             const payload = {
                 name: mName.trim(),
@@ -150,14 +144,14 @@ export const MinistryManagement: React.FC<MinistryManagementProps> = ({
     };
 
     return (
-        <div className="space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
-                        Ministries
+                    <h2 className="text-xl font-extrabold text-slate-900 font-serif tracking-tight">
+                        Parish Ministries &amp; Multi-Ministry Roster
                     </h2>
                     <p className="text-xs text-slate-500">
-                        {ministries.length} active ministries
+                        Manage Altar Servers, Lourdes, Choir, Readers, SOCOM &amp; more &bull; Parishioners may serve in 0, 1, or multiple ministries
                     </p>
                 </div>
                 {canManage && (
@@ -320,7 +314,7 @@ export const MinistryManagement: React.FC<MinistryManagementProps> = ({
                         <form onSubmit={handleSaveMinistry} className="space-y-3 text-xs">
                             <div>
                                 <label className="block font-bold text-slate-700 mb-1">Ministry Name *</label>
-                                <input required value={mName} onChange={(e) => setMName(sanitizeFamilyName(e.target.value))} placeholder="e.g. Choir" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                                <input required value={mName} onChange={(e) => setMName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
                             </div>
                             <div>
                                 <label className="block font-bold text-slate-700 mb-1">Ministry Coordinator</label>

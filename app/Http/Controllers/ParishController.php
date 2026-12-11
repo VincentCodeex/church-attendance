@@ -1066,20 +1066,20 @@ class ParishController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:255', 'regex:/^[\p{L}\s.\-\',]+$/u'],
-            'zone' => 'required|string|in:Zone 1,Zone 2,Zone 3,Zone 4,Zone 5',
-            'gkk' => 'required|string|min:2|max:150',
+            'name' => 'required|string|min:2|max:255',
+            'zone' => 'required|string',
+            'gkk' => 'required|string',
             'ministry' => 'nullable|string|max:120',
             'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
             'email' => ['required', 'string', 'email:rfc,dns', 'max:255', 'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/i'],
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
-            'dateOfBirth' => 'nullable|date|before_or_equal:today|after:1900-01-01',
-            'date_of_birth' => 'nullable|date|before_or_equal:today|after:1900-01-01',
-            'gender' => 'nullable|string|in:Male,Female,Prefer not to say',
+            'dateOfBirth' => 'nullable|date',
+            'date_of_birth' => 'nullable|date',
+            'gender' => 'nullable|string|max:30',
             'address' => 'nullable|string|max:500',
             'barangay' => 'nullable|string|max:120',
-            'civilStatus' => 'nullable|string|in:Single,Married,Widowed,Separated',
-            'civil_status' => 'nullable|string|in:Single,Married,Widowed,Separated',
+            'civilStatus' => 'nullable|string|max:30',
+            'civil_status' => 'nullable|string|max:30',
             'membershipStatus' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
             'membership_status' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
             'householdId' => 'nullable|integer|exists:households,id',
@@ -1089,9 +1089,7 @@ class ParishController extends Controller
             'privacyConsent' => 'nullable|boolean',
         ], [
             'name.required' => 'Full Name is required and cannot be blank.',
-            'name.regex' => 'Full Name must contain letters and valid name punctuation only (no numbers or symbols).',
             'zone.required' => 'Pastoral Zone is required and cannot be blank.',
-            'zone.in' => 'Please select a valid Pastoral Zone (Zone 1 to Zone 5).',
             'gkk.required' => 'GKK Chapel Community is required and cannot be blank.',
             'pin.required' => '4-digit Kiosk PIN is required and cannot be blank.',
             'pin.regex' => 'The Kiosk PIN must be exactly 4 numeric digits.',
@@ -1100,8 +1098,6 @@ class ParishController extends Controller
             'email.regex' => 'The email must be a valid @gmail.com address for parish account access.',
             'phone.required' => '11-digit mobile phone number is required and cannot be blank.',
             'phone.regex' => 'The contact phone must be an 11-digit number starting with 09 (e.g. 09171234567).',
-            'dateOfBirth.before_or_equal' => 'Date of birth cannot be in the future.',
-            'dateOfBirth.after' => 'Please enter a valid date of birth after 1900.',
         ]);
 
         // Deep deliverability validation (domain existence, DNS MX, disposable email check, duplicate check)
@@ -1267,39 +1263,6 @@ class ParishController extends Controller
             ], 403);
         }
 
-        if ($request->has('name')) {
-            $request->merge(['name' => trim((string) $request->input('name'))]);
-        }
-        if ($request->has('phone') && $request->input('phone') !== null && $request->input('phone') !== '') {
-            $request->merge(['phone' => preg_replace('/[^\d]/', '', (string) $request->input('phone'))]);
-        }
-        if ($request->has('pin') && $request->input('pin') !== null && $request->input('pin') !== '') {
-            $request->merge(['pin' => preg_replace('/[^\d]/', '', (string) $request->input('pin'))]);
-        }
-
-        $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'min:2', 'max:255', 'regex:/^[\p{L}\s.\-\',]+$/u'],
-            'zone' => 'sometimes|required|string|in:Zone 1,Zone 2,Zone 3,Zone 4,Zone 5',
-            'gkk' => 'sometimes|required|string|min:2|max:150',
-            'ministry' => 'nullable|string|max:120',
-            'pin' => ['sometimes', 'required', 'string', 'regex:/^\d{4}$/'],
-            'phone' => ['sometimes', 'nullable', 'string', 'regex:/^09\d{9}$/'],
-            'dateOfBirth' => 'nullable|date|before_or_equal:today|after:1900-01-01',
-            'date_of_birth' => 'nullable|date|before_or_equal:today|after:1900-01-01',
-            'gender' => 'nullable|string|in:Male,Female,Prefer not to say',
-            'address' => 'nullable|string|max:500',
-            'barangay' => 'nullable|string|max:120',
-            'civilStatus' => 'nullable|string|in:Single,Married,Widowed,Separated',
-            'civil_status' => 'nullable|string|in:Single,Married,Widowed,Separated',
-            'membershipStatus' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
-            'membership_status' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
-        ], [
-            'name.regex' => 'Full Name must contain letters and valid name punctuation only.',
-            'pin.regex' => 'Kiosk PIN must be exactly 4 numeric digits.',
-            'phone.regex' => 'Contact phone must be an 11-digit Philippine mobile number starting with 09.',
-            'dateOfBirth.before_or_equal' => 'Date of birth cannot be in the future.',
-        ]);
-
         $newEmail = $request->has('email') ? strtolower(trim((string) $request->input('email'))) : null;
         $emailChanged = $newEmail && $newEmail !== strtolower(trim((string) $parishioner->email));
 
@@ -1390,22 +1353,14 @@ class ParishController extends Controller
             return response()->json(['success' => false, 'message' => 'No linked parishioner profile found.'], 404);
         }
 
-        if ($request->filled('phone')) {
-            $request->merge(['phone' => preg_replace('/[^\d]/', '', (string) $request->input('phone'))]);
-        }
-
         $validated = $request->validate([
             'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
-            'dateOfBirth' => 'nullable|date|before_or_equal:today|after:1900-01-01',
-            'gender' => 'nullable|string|in:Male,Female,Prefer not to say',
+            'dateOfBirth' => 'nullable|date',
+            'gender' => 'nullable|string|max:30',
             'address' => 'nullable|string|max:500',
             'barangay' => 'nullable|string|max:120',
-            'civilStatus' => 'nullable|string|in:Single,Married,Widowed,Separated',
+            'civilStatus' => 'nullable|string|max:30',
             'privacyConsent' => 'nullable|boolean',
-        ], [
-            'phone.regex' => 'Contact number must be an 11-digit Philippine mobile number starting with 09.',
-            'dateOfBirth.before_or_equal' => 'Date of birth cannot be in the future.',
-            'dateOfBirth.after' => 'Please enter a valid date of birth.',
         ]);
 
         $parishioner->update([
@@ -1647,27 +1602,14 @@ class ParishController extends Controller
             ], 403);
         }
 
-        $request->merge([
-            'name' => trim((string) $request->input('name', '')),
-            'presider' => trim((string) $request->input('presider', '')),
-            'season' => trim((string) $request->input('season', '')),
-            'language' => trim((string) $request->input('language', '')),
-            'typeBadge' => trim((string) $request->input('typeBadge', '')),
-        ]);
-
         $validated = $request->validate([
-            'name' => 'required|string|min:2|max:180',
-            'season' => 'required|string|min:2|max:120',
-            'date' => 'required|date',
-            'time' => ['required', 'string', 'max:20', 'regex:/^(\d{1,2}:\d{2}(\s?(AM|PM))?)$/i'],
-            'presider' => ['required', 'string', 'min:2', 'max:150', 'regex:/^[\p{L}\s.\-\',]+$/u'],
-            'language' => 'required|string|min:2|max:50',
-            'typeBadge' => 'required|string|min:2|max:60',
-        ], [
-            'name.required' => 'Mass celebration title is required.',
-            'date.date' => 'Please enter a valid Mass date.',
-            'time.regex' => 'Mass time must follow a valid format (e.g., 08:00 AM or 16:30).',
-            'presider.regex' => 'Presider name must contain letters and valid name punctuation only.',
+            'name' => 'required|string',
+            'season' => 'required|string',
+            'date' => 'required|string',
+            'time' => 'required|string',
+            'presider' => 'required|string',
+            'language' => 'required|string',
+            'typeBadge' => 'required|string',
         ]);
 
         $id = 'mass-'.time();
@@ -2632,21 +2574,12 @@ class ParishController extends Controller
             ], 403);
         }
 
-        $request->merge([
-            'name' => trim((string) $request->input('name', '')),
-            'email' => strtolower(trim((string) $request->input('email', ''))),
-            'pin' => preg_replace('/[^\d]/', '', (string) $request->input('pin', '')),
-        ]);
-
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:150', 'regex:/^[\p{L}\s.\-\',]+$/u'],
-            'email' => 'required|email|max:255|unique:users,email',
+            'name' => 'required|string',
+            'email' => 'required|email|unique:users,email',
             'role' => 'required|string|in:super_admin,Super Admin,staff,Staff,admin',
-            'pin' => 'required|string|regex:/^\d{4}$/',
-            'title' => 'nullable|string|max:150',
-        ], [
-            'name.regex' => 'Full Name must contain letters and valid name punctuation only.',
-            'pin.regex' => 'Login PIN must be exactly 4 numeric digits.',
+            'pin' => 'required|string|digits:4',
+            'title' => 'nullable|string',
         ]);
 
         $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']) ?? RoleSynchronizationService::ROLE_STAFF;
@@ -2751,33 +2684,20 @@ class ParishController extends Controller
             ], 403);
         }
 
-        $validated = $request->validate([
-            'parishName' => 'sometimes|required|string|min:3|max:150',
-            'diocese' => 'sometimes|required|string|min:3|max:150',
-            'gracePeriodMinutes' => 'sometimes|required|integer|min:0|max:120',
-            'lateThresholdMinutes' => 'sometimes|required|integer|min:1|max:240',
-            'contactEmail' => 'sometimes|required|email|max:255',
-            'contactPhone' => 'sometimes|nullable|string|max:30',
-        ], [
-            'gracePeriodMinutes.integer' => 'Grace period must be a whole number of minutes (0–120).',
-            'lateThresholdMinutes.integer' => 'Late threshold must be a whole number of minutes (1–240).',
-            'contactEmail.email' => 'Please provide a valid parish contact email address.',
-        ]);
-
-        if (array_key_exists('parishName', $validated)) {
-            ParishSetting::set('parish_name', trim($validated['parishName']));
+        if ($request->has('parishName')) {
+            ParishSetting::set('parish_name', $request->input('parishName'));
         }
-        if (array_key_exists('diocese', $validated)) {
-            ParishSetting::set('diocese', trim($validated['diocese']));
+        if ($request->has('diocese')) {
+            ParishSetting::set('diocese', $request->input('diocese'));
         }
-        if (array_key_exists('gracePeriodMinutes', $validated)) {
-            ParishSetting::set('grace_period_minutes', (string) $validated['gracePeriodMinutes']);
+        if ($request->has('gracePeriodMinutes')) {
+            ParishSetting::set('grace_period_minutes', (string) $request->input('gracePeriodMinutes'));
         }
-        if (array_key_exists('lateThresholdMinutes', $validated)) {
-            ParishSetting::set('late_threshold_minutes', (string) $validated['lateThresholdMinutes']);
+        if ($request->has('lateThresholdMinutes')) {
+            ParishSetting::set('late_threshold_minutes', (string) $request->input('lateThresholdMinutes'));
         }
-        if (array_key_exists('contactEmail', $validated)) {
-            ParishSetting::set('contact_email', strtolower(trim($validated['contactEmail'])));
+        if ($request->has('contactEmail')) {
+            ParishSetting::set('contact_email', $request->input('contactEmail'));
         }
         if ($request->has('contactPhone')) {
             ParishSetting::set('contact_phone', $request->input('contactPhone'));

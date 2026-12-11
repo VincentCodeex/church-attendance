@@ -156,25 +156,38 @@ export function RbacPermissionsTable({
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-lg font-bold text-slate-900 font-serif tracking-tight">
-                        Permissions
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                        {totalPermissions} permissions across {totalCategoriesCount} categories
-                    </p>
+            {/* Header & Breadcrumb (matching reference image 1) */}
+            <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <span>Dashboard</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span>Admin</span>
+                    <ChevronRight className="size-3 text-slate-400" />
+                    <span className="text-amber-600 font-bold">Permissions</span>
                 </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
+                    <div>
+                        <span className="text-[10px] font-extrabold tracking-widest uppercase text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                            PERMISSIONS MATRIX
+                        </span>
+                        <h2 className="text-2xl font-bold text-slate-900 font-serif mt-1">
+                            Permissions
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                            Inspect, filter, and audit all granular capability tokens across church modules and roles.
+                        </p>
+                    </div>
 
-                <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setShowAddPermissionModal(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#15284b] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1d396a] transition-colors cursor-pointer"
-                    >
-                        <Plus className="size-3.5" />
-                        <span>Add Permission</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowAddPermissionModal(true)}
+                            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800 transition-all cursor-pointer"
+                        >
+                            <Plus className="size-4 text-emerald-400" />
+                            <span>Add Permission</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 

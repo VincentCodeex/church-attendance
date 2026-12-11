@@ -63,32 +63,13 @@ class ParishEventController extends Controller
             abort(403, 'Unauthorized: Only parish administrators and staff can create events.');
         }
 
-        $categoryAliases = [
-            'Sunday Mass Celebrations' => 'Sunday Mass Celebration',
-            'Christmas Activities' => 'Christmas Activity',
-            'Holy Week Celebrations' => 'Holy Week Celebration',
-            'Youth Gatherings' => 'Youth Gathering',
-            'Religious Seminars' => 'Religious Seminar',
-            'Recollections' => 'Recollection',
-            'Parish Meetings' => 'Parish Meeting',
-            'Ministry Activities' => 'Ministry Activity',
-        ];
-        $rawCategory = trim((string) $request->input('category', ''));
-
-        $request->merge([
-            'title' => trim((string) $request->input('title', '')),
-            'category' => $categoryAliases[$rawCategory] ?? $rawCategory,
-            'location' => $request->filled('location') ? trim((string) $request->input('location')) : null,
-            'organizer_name' => $request->filled('organizer_name') ? trim((string) $request->input('organizer_name')) : null,
-        ]);
-
         $validated = $request->validate([
             'title' => 'required|string|min:3|max:255',
-            'category' => 'required|string|in:'.implode(',', ParishEvent::CATEGORIES),
+            'category' => 'required|string|max:80',
             'description' => 'nullable|string|max:3000',
             'event_date' => 'required|date_format:Y-m-d',
-            'start_time' => ['required', 'string', 'max:20', 'regex:/^(\d{1,2}:\d{2}(\s?(AM|PM))?)$/i'],
-            'end_time' => ['nullable', 'string', 'max:20', 'regex:/^(\d{1,2}:\d{2}(\s?(AM|PM))?)$/i'],
+            'start_time' => 'required|string|max:20',
+            'end_time' => 'nullable|string|max:20',
             'location' => 'nullable|string|max:255',
             'organizer_name' => 'nullable|string|max:150',
             'participating_ministries' => 'nullable|array',
@@ -97,10 +78,6 @@ class ParishEventController extends Controller
             'max_participants' => 'nullable|integer|min:1|max:5000',
             'is_public' => 'nullable|boolean',
             'status' => 'nullable|string|in:upcoming,ongoing,completed,cancelled',
-        ], [
-            'start_time.regex' => 'Start time must follow a valid format (e.g., 08:00 AM or 08:00).',
-            'end_time.regex' => 'End time must follow a valid format (e.g., 04:00 PM or 16:00).',
-            'max_participants.min' => 'Maximum participants must be at least 1.',
         ]);
 
         $event = ParishEvent::create([
