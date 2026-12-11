@@ -43,6 +43,8 @@ import {
     ChevronDown,
     ChevronRight,
     LayoutDashboard,
+    User,
+    CalendarPlus,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import {
@@ -97,8 +99,7 @@ import { RealtimeKiosk } from '@/components/parish/realtime-kiosk';
 import { MassRoster } from '@/components/parish/mass-roster';
 import { MembersDatabase } from '@/components/parish/members-database';
 import { PastoralReport } from '@/components/parish/pastoral-report';
-import { RbacRolesMatrix } from '@/components/parish/rbac-roles-matrix';
-import { RbacPermissionsTable } from '@/components/parish/rbac-permissions-table';
+import { RbacRolesPermissions } from '@/components/parish/rbac-roles-permissions';
 import { RbacUserAccess } from '@/components/parish/rbac-user-access';
 import { ActivityLogs } from '@/components/parish/activity-logs';
 import { SystemSettings } from '@/components/parish/system-settings';
@@ -148,8 +149,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         parish: true,
         attendance: true,
         services: true,
+        account: true,
         admin: false,
     });
+    const [autoOpenAppointmentRequest, setAutoOpenAppointmentRequest] = useState(false);
     const toggleNavGroup = (key: string) => {
         setOpenNavGroups((prev) => ({ ...prev, [key]: !prev[key] }));
     };
@@ -331,31 +334,34 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     };
 
     const canAccessDashboard = hasPerm(['view-dashboard', 'view dashboard']) || isParishioner;
-    const canAccessCheckin = hasPerm(['access-kiosk-checkin', 'access kiosk checkin']);
-    const canAccessSchedules = hasPerm(['view-mass-schedules', 'view mass schedules']) || isParishioner;
+    const canAccessCheckin = hasPerm(['access-kiosk-checkin', 'access kiosk checkin', 'record attendance', 'view attendance']);
+    const canOperateKiosk = hasPerm(['access-kiosk-checkin', 'access kiosk checkin', 'record attendance']);
+    const canAccessSchedules = hasPerm(['view-mass-schedules', 'view mass schedules', 'schedule-mass', 'create mass']);
     const canAccessDatabase = hasPerm(['view-parishioners-database', 'view members']);
-    const canAccessReports = hasPerm(['view-pastoral-reports', 'view pastoral reports', 'generate reports']);
-    const canAccessRoles = hasPerm(['view-roles', 'view roles']);
-    const canAccessPermissions = hasPerm(['view-permissions', 'view permissions']);
-    const canAccessUserControl = hasPerm(['manage-user-access', 'assign user roles']);
+    const canAccessReports = hasPerm(['view-pastoral-reports', 'view pastoral reports', 'view reports', 'generate reports']);
+    const canAccessRoles = hasPerm(['view-roles', 'view roles', 'manage-roles', 'assign-permissions']);
+    const canAccessPermissions = hasPerm(['view-permissions', 'view permissions', 'assign-permissions']);
+    const canAccessRolesAndPermissions = canAccessRoles || canAccessPermissions;
+    const canAccessUserControl = hasPerm(['manage-user-access', 'manage users', 'assign-roles', 'assign user roles', 'view-users']);
     const canAccessLogs = hasPerm(['view activity logs']);
     const canAccessSettings = hasPerm(['manage settings']);
-    const canAccessAutomation = isSuperAdmin || isAdmin || hasPerm(['manage-automation', 'view-automation', 'manage settings']);
+    const canAccessAutomation = hasPerm(['manage-automation', 'view-automation', 'manage settings']);
     const canViewNotifications = hasPerm(['view notifications']) || isParishioner;
     const canManageLiturgicalSeason = hasPerm(['manage-liturgical-season', 'manage settings']);
 
-    // Integrated Parish Management Module Permissions
-    const canAccessAnnouncements = isStaff || isParishioner || hasPerm(['view-announcements', 'manage-announcements']);
-    const canManageAnnouncements = isStaff || hasPerm(['manage-announcements']);
-    const canAccessAppointments = isStaff || isParishioner || hasPerm(['view-appointments', 'request-appointments', 'manage-appointments']);
-    const canManageAppointments = isStaff || hasPerm(['manage-appointments']);
-    const canAccessEvents = isStaff || isParishioner || hasPerm(['view-events', 'manage-events']);
-    const canManageEvents = isStaff || hasPerm(['manage-events']);
-    const canAccessHouseholds = isStaff || isParishioner || hasPerm(['view-households', 'manage-households']);
-    const canManageHouseholds = isStaff || hasPerm(['manage-households']);
-    const canAccessMinistries = isStaff || hasPerm(['manage-ministries', 'view-parishioners-database']);
-    const canManageMinistries = isStaff || hasPerm(['manage-ministries']);
-    const canAccessAnalytics = isStaff || hasPerm(['view-parish-analytics', 'view-pastoral-reports']);
+    // Integrated Parish Management Module Permissions (strictly RBAC-driven)
+    const canAccessAnnouncements = hasPerm(['view-announcements', 'manage-announcements']);
+    const canManageAnnouncements = hasPerm(['manage-announcements']);
+    const canRequestAppointments = hasPerm(['request-appointments', 'manage-appointments']);
+    const canAccessAppointments = hasPerm(['view-appointments', 'request-appointments', 'manage-appointments', 'approve-appointments']);
+    const canManageAppointments = hasPerm(['manage-appointments', 'approve-appointments']);
+    const canAccessEvents = hasPerm(['view-events', 'manage-events']);
+    const canManageEvents = hasPerm(['manage-events']);
+    const canAccessHouseholds = hasPerm(['view-households', 'manage-households']);
+    const canManageHouseholds = hasPerm(['manage-households']);
+    const canAccessMinistries = hasPerm(['view-ministries', 'manage-ministries']);
+    const canManageMinistries = hasPerm(['manage-ministries']);
+    const canAccessAnalytics = hasPerm(['view-analytics', 'view-parish-analytics']);
 
     // Sub-action permissions
     const canCreateMember = hasPerm(['create-parishioner', 'create members']);
@@ -551,8 +557,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             (activePortal === 'events' && canAccessEvents) ||
             (activePortal === 'analytics' && canAccessAnalytics) ||
             (activePortal === 'reports' && canAccessReports) ||
-            (activePortal === 'roles' && canAccessRoles) ||
-            (activePortal === 'permissions' && canAccessPermissions) ||
+            (activePortal === 'roles' && canAccessRolesAndPermissions) ||
+            (activePortal === 'permissions' && canAccessRolesAndPermissions) ||
             (activePortal === 'user-access' && canAccessUserControl) ||
             (activePortal === 'logs' && canAccessLogs) ||
             (activePortal === 'settings' && canAccessSettings) ||
@@ -1146,10 +1152,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                             <ParishCrest className="size-8 sm:size-9 drop-shadow-sm shrink-0" />
                             <div className="min-w-0">
                                 <h1 className="font-extrabold text-xs sm:text-base tracking-tight font-serif uppercase text-white leading-tight truncate">
-                                    Our Lady of Fatima Parish
+                                    {state.systemSettings?.parishName || 'Our Lady of Fatima Parish'}
                                 </h1>
                                 <p className="text-[9px] sm:text-[10px] text-amber-300 tracking-wider uppercase font-semibold truncate hidden xs:block">
-                                    Diocese of Digos &bull; Liturgical Ministry Command
+                                    {state.systemSettings?.diocese || 'Diocese of Digos'} &bull; Liturgical Ministry Command
                                 </p>
                             </div>
                         </div>
@@ -1315,9 +1321,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                             </button>
                         </div>
 
-                        {/* Grouped Sidebar Navigation with Expandable Submenus */}
+                        {/* Role-Specific Collapsible Sidebar Navigation */}
                         <div className="p-2.5 space-y-1.5 overflow-y-auto flex-1">
-                            {/* 1. Dashboard (Top-level) */}
+                            {/* 1. Dashboard (All roles with view-dashboard) */}
                             {canAccessDashboard && (
                                 <button
                                     type="button"
@@ -1325,7 +1331,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     title="Dashboard"
                                     className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                                         activePortal === 'dashboard'
-                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
                                             : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                     }`}
                                 >
@@ -1334,244 +1340,682 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 </button>
                             )}
 
-                            {/* 2. Parish Management Submenu */}
-                            {(canAccessDatabase || canAccessHouseholds || canAccessMinistries) && (
-                                <div className="pt-1">
-                                    {!sidebarCollapsed ? (
-                                        <>
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleNavGroup('parish')}
-                                                className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                                            >
-                                                <span className="flex items-center gap-2">
-                                                    <Users className="size-3.5" />
-                                                    <span>Parish Management</span>
-                                                </span>
-                                                {openNavGroups.parish ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                                            </button>
-                                            {openNavGroups.parish && (
-                                                <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
-                                                    {canAccessDatabase && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('database')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'database'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <Users className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Parishioners</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessHouseholds && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('households')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'households'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <Home className="size-3.5 shrink-0" />
-                                                            <span className="truncate">{isParishioner ? 'My Household' : 'Households'}</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessMinistries && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('ministries')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'ministries'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <Sparkles className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Ministries</span>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <div className="space-y-1">
-                                            {canAccessDatabase && (
-                                                <button type="button" title="Parishioners" onClick={() => handleSelectPortal('database')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'database' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Users className="size-4" /></button>
+                            {/* =================================================================
+                                SERVANT SIDEBAR (Dashboard, My Ministry, My Attendance,
+                                Mass Schedules, Announcements, Events + dynamic RBAC extras)
+                               ================================================================= */}
+                            {isServant && (
+                                <>
+                                    {canAccessMinistries && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('ministries')}
+                                            title="My Ministry"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'ministries'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Sparkles className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">My Ministry</span>}
+                                        </button>
+                                    )}
+                                    {canAccessCheckin && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('checkin')}
+                                            title="My Attendance"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'checkin'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <UserCheck className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">My Attendance</span>}
+                                        </button>
+                                    )}
+                                    {canAccessSchedules && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('schedules')}
+                                            title="Mass Schedules"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'schedules'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Calendar className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Mass Schedules</span>}
+                                        </button>
+                                    )}
+                                    {canAccessAnnouncements && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('announcements')}
+                                            title="Announcements"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'announcements'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Megaphone className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Announcements</span>}
+                                        </button>
+                                    )}
+                                    {canAccessEvents && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('events')}
+                                            title="Events"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'events'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <CalendarDays className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Events</span>}
+                                        </button>
+                                    )}
+
+                                    {/* Optional RBAC-granted modules for Servant (hidden unless Super Admin grants permission) */}
+                                    {(canAccessAppointments || canAccessHouseholds || canAccessDatabase || canAccessReports) && (
+                                        <div className="pt-1.5 mt-1.5 border-t border-white/10 space-y-1">
+                                            {canAccessAppointments && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('appointments')}
+                                                    title="Appointments"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'appointments'
+                                                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <CalendarCheck2 className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Appointments</span>}
+                                                </button>
                                             )}
                                             {canAccessHouseholds && (
-                                                <button type="button" title="Households" onClick={() => handleSelectPortal('households')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'households' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Home className="size-4" /></button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('households')}
+                                                    title="My Household"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'households'
+                                                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Home className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">My Household</span>}
+                                                </button>
                                             )}
-                                            {canAccessMinistries && (
-                                                <button type="button" title="Ministries" onClick={() => handleSelectPortal('ministries')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'ministries' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Sparkles className="size-4" /></button>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* 3. Attendance Submenu */}
-                            {(canAccessCheckin || canAccessSchedules || canAccessReports) && (
-                                <div className="pt-1">
-                                    {!sidebarCollapsed ? (
-                                        <>
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleNavGroup('attendance')}
-                                                className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                                            >
-                                                <span className="flex items-center gap-2">
-                                                    <UserCheck className="size-3.5" />
-                                                    <span>Attendance</span>
-                                                </span>
-                                                {openNavGroups.attendance ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                                            </button>
-                                            {openNavGroups.attendance && (
-                                                <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
-                                                    {canAccessCheckin && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('checkin')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'checkin'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <UserCheck className="size-3.5 shrink-0" />
-                                                            <span className="truncate">{isParishioner ? 'Attendance History' : 'Check-In'}</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessSchedules && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('schedules')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'schedules'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <Calendar className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Mass Schedules</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessReports && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('reports')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'reports'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <BarChart3 className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Attendance Reports</span>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <div className="space-y-1">
-                                            {canAccessCheckin && (
-                                                <button type="button" title="Check-In" onClick={() => handleSelectPortal('checkin')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'checkin' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><UserCheck className="size-4" /></button>
-                                            )}
-                                            {canAccessSchedules && (
-                                                <button type="button" title="Mass Schedules" onClick={() => handleSelectPortal('schedules')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'schedules' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Calendar className="size-4" /></button>
+                                            {canAccessDatabase && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('database')}
+                                                    title="Parishioners"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'database'
+                                                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Users className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Parishioners</span>}
+                                                </button>
                                             )}
                                             {canAccessReports && (
-                                                <button type="button" title="Attendance Reports" onClick={() => handleSelectPortal('reports')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'reports' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><BarChart3 className="size-4" /></button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('reports')}
+                                                    title="Attendance Reports"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'reports'
+                                                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <BarChart3 className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Attendance Reports</span>}
+                                                </button>
                                             )}
                                         </div>
                                     )}
-                                </div>
+                                </>
                             )}
 
-                            {/* 4. Parish Services Submenu */}
-                            {(canAccessAnnouncements || canAccessAppointments || canAccessEvents) && (
-                                <div className="pt-1">
-                                    {!sidebarCollapsed ? (
-                                        <>
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleNavGroup('services')}
-                                                className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                                            >
-                                                <span className="flex items-center gap-2">
-                                                    <Megaphone className="size-3.5" />
-                                                    <span>Parish Services</span>
-                                                </span>
-                                                {openNavGroups.services ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                                            </button>
-                                            {openNavGroups.services && (
-                                                <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
-                                                    {canAccessAnnouncements && (
+                            {/* =================================================================
+                                PARISHIONER SIDEBAR (Dashboard, Announcements, Mass Schedules,
+                                Events, Parish Services [Request Appointment, My Appointments],
+                                My Account [My Profile, My Household])
+                               ================================================================= */}
+                            {isParishionerOnly && (
+                                <>
+                                    {canAccessAnnouncements && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('announcements')}
+                                            title="Announcements"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'announcements'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Megaphone className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Announcements</span>}
+                                        </button>
+                                    )}
+                                    {canAccessSchedules && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('schedules')}
+                                            title="Mass Schedules"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'schedules'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <Calendar className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Mass Schedules</span>}
+                                        </button>
+                                    )}
+                                    {canAccessEvents && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectPortal('events')}
+                                            title="Events"
+                                            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                activePortal === 'events'
+                                                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            <CalendarDays className="size-4 shrink-0" />
+                                            {!sidebarCollapsed && <span className="truncate">Events</span>}
+                                        </button>
+                                    )}
+
+                                    {/* Parish Services Submenu */}
+                                    {(canRequestAppointments || canAccessAppointments) && (
+                                        <div className="pt-1">
+                                            {!sidebarCollapsed ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleNavGroup('services')}
+                                                        className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <CalendarCheck2 className="size-3.5" />
+                                                            <span>Parish Services</span>
+                                                        </span>
+                                                        {openNavGroups.services ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                    </button>
+                                                    {openNavGroups.services && (
+                                                        <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
+                                                            {canRequestAppointments && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setAutoOpenAppointmentRequest(true);
+                                                                        handleSelectPortal('appointments');
+                                                                    }}
+                                                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                                                                >
+                                                                    <CalendarPlus className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Request Appointment</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessAppointments && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setAutoOpenAppointmentRequest(false);
+                                                                        handleSelectPortal('appointments');
+                                                                    }}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'appointments'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <CalendarCheck2 className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">My Appointments</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="space-y-1">
+                                                    {canRequestAppointments && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleSelectPortal('announcements')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'announcements'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
+                                                            title="Request Appointment"
+                                                            onClick={() => {
+                                                                setAutoOpenAppointmentRequest(true);
+                                                                handleSelectPortal('appointments');
+                                                            }}
+                                                            className="w-full flex justify-center rounded-lg p-2 text-slate-300 hover:bg-white/10 cursor-pointer"
                                                         >
-                                                            <Megaphone className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Announcements</span>
+                                                            <CalendarPlus className="size-4" />
                                                         </button>
                                                     )}
                                                     {canAccessAppointments && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleSelectPortal('appointments')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'appointments'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                            title="My Appointments"
+                                                            onClick={() => {
+                                                                setAutoOpenAppointmentRequest(false);
+                                                                handleSelectPortal('appointments');
+                                                            }}
+                                                            className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${
+                                                                activePortal === 'appointments' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
                                                             }`}
                                                         >
-                                                            <CalendarCheck2 className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Appointments</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessEvents && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('events')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'events'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <CalendarDays className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Events</span>
+                                                            <CalendarCheck2 className="size-4" />
                                                         </button>
                                                     )}
                                                 </div>
                                             )}
-                                        </>
-                                    ) : (
-                                        <div className="space-y-1">
-                                            {canAccessAnnouncements && (
-                                                <button type="button" title="Announcements" onClick={() => handleSelectPortal('announcements')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'announcements' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Megaphone className="size-4" /></button>
-                                            )}
-                                            {canAccessAppointments && (
-                                                <button type="button" title="Appointments" onClick={() => handleSelectPortal('appointments')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'appointments' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><CalendarCheck2 className="size-4" /></button>
-                                            )}
-                                            {canAccessEvents && (
-                                                <button type="button" title="Events" onClick={() => handleSelectPortal('events')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'events' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><CalendarDays className="size-4" /></button>
+                                        </div>
+                                    )}
+
+                                    {/* My Account Submenu */}
+                                    {(Boolean(linkedParishioner) || canAccessHouseholds) && (
+                                        <div className="pt-1">
+                                            {!sidebarCollapsed ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleNavGroup('account')}
+                                                        className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <User className="size-3.5" />
+                                                            <span>My Account</span>
+                                                        </span>
+                                                        {openNavGroups.account ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                    </button>
+                                                    {openNavGroups.account && (
+                                                        <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
+                                                            {Boolean(linkedParishioner) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setMobileDrawerOpen(false);
+                                                                        handleOpenEditProfile();
+                                                                    }}
+                                                                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                                                                >
+                                                                    <User className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">My Profile</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessHouseholds && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('households')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'households'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Home className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">My Household</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="space-y-1">
+                                                    {Boolean(linkedParishioner) && (
+                                                        <button
+                                                            type="button"
+                                                            title="My Profile"
+                                                            onClick={() => {
+                                                                setMobileDrawerOpen(false);
+                                                                handleOpenEditProfile();
+                                                            }}
+                                                            className="w-full flex justify-center rounded-lg p-2 text-slate-300 hover:bg-white/10 cursor-pointer"
+                                                        >
+                                                            <User className="size-4" />
+                                                        </button>
+                                                    )}
+                                                    {canAccessHouseholds && (
+                                                        <button
+                                                            type="button"
+                                                            title="My Household"
+                                                            onClick={() => handleSelectPortal('households')}
+                                                            className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${
+                                                                activePortal === 'households' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
+                                                            }`}
+                                                        >
+                                                            <Home className="size-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
                                             )}
                                         </div>
                                     )}
-                                </div>
+
+                                    {/* Optional RBAC-granted modules for Parishioner (hidden unless granted by Super Admin) */}
+                                    {(canAccessMinistries || canAccessCheckin || canAccessDatabase || canAccessReports) && (
+                                        <div className="pt-1.5 mt-1.5 border-t border-white/10 space-y-1">
+                                            {canAccessMinistries && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('ministries')}
+                                                    title="Ministries"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'ministries' ? 'bg-amber-400 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Sparkles className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Ministries</span>}
+                                                </button>
+                                            )}
+                                            {canAccessCheckin && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('checkin')}
+                                                    title="Attendance"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'checkin' ? 'bg-amber-400 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <UserCheck className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Attendance</span>}
+                                                </button>
+                                            )}
+                                            {canAccessDatabase && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('database')}
+                                                    title="Parishioners"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'database' ? 'bg-amber-400 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Users className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Parishioners</span>}
+                                                </button>
+                                            )}
+                                            {canAccessReports && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectPortal('reports')}
+                                                    title="Attendance Reports"
+                                                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                                                        activePortal === 'reports' ? 'bg-amber-400 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <BarChart3 className="size-4 shrink-0" />
+                                                    {!sidebarCollapsed && <span className="truncate">Attendance Reports</span>}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </>
                             )}
 
-                            {/* 5. Analytics (Top-level for Staff & Super Admin) */}
+                            {/* =================================================================
+                                SUPER ADMIN & STAFF SIDEBAR
+                                (All groups & items automatically driven by RBAC permissions;
+                                 unauthorized items and empty groups are automatically hidden)
+                               ================================================================= */}
+                            {isStaff && (
+                                <>
+                                    {/* 2. Parish Management Submenu */}
+                                    {(canAccessDatabase || canAccessHouseholds || canAccessMinistries) && (
+                                        <div className="pt-1">
+                                            {!sidebarCollapsed ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleNavGroup('parish')}
+                                                        className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <Users className="size-3.5" />
+                                                            <span>Parish Management</span>
+                                                        </span>
+                                                        {openNavGroups.parish ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                    </button>
+                                                    {openNavGroups.parish && (
+                                                        <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
+                                                            {canAccessDatabase && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('database')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'database'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Users className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Parishioners</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessHouseholds && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('households')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'households'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Home className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Households</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessMinistries && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('ministries')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'ministries'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Sparkles className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Ministries</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="space-y-1">
+                                                    {canAccessDatabase && (
+                                                        <button type="button" title="Parishioners" onClick={() => handleSelectPortal('database')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'database' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Users className="size-4" /></button>
+                                                    )}
+                                                    {canAccessHouseholds && (
+                                                        <button type="button" title="Households" onClick={() => handleSelectPortal('households')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'households' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Home className="size-4" /></button>
+                                                    )}
+                                                    {canAccessMinistries && (
+                                                        <button type="button" title="Ministries" onClick={() => handleSelectPortal('ministries')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'ministries' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Sparkles className="size-4" /></button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* 3. Attendance Submenu */}
+                                    {(canAccessCheckin || canAccessSchedules || canAccessReports) && (
+                                        <div className="pt-1">
+                                            {!sidebarCollapsed ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleNavGroup('attendance')}
+                                                        className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <UserCheck className="size-3.5" />
+                                                            <span>Attendance</span>
+                                                        </span>
+                                                        {openNavGroups.attendance ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                    </button>
+                                                    {openNavGroups.attendance && (
+                                                        <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
+                                                            {canAccessCheckin && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('checkin')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'checkin'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <UserCheck className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Check-In</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessSchedules && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('schedules')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'schedules'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Calendar className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Mass Schedules</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessReports && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('reports')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'reports'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <BarChart3 className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Attendance Reports</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="space-y-1">
+                                                    {canAccessCheckin && (
+                                                        <button type="button" title="Check-In" onClick={() => handleSelectPortal('checkin')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'checkin' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><UserCheck className="size-4" /></button>
+                                                    )}
+                                                    {canAccessSchedules && (
+                                                        <button type="button" title="Mass Schedules" onClick={() => handleSelectPortal('schedules')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'schedules' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Calendar className="size-4" /></button>
+                                                    )}
+                                                    {canAccessReports && (
+                                                        <button type="button" title="Attendance Reports" onClick={() => handleSelectPortal('reports')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'reports' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><BarChart3 className="size-4" /></button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* 4. Parish Services Submenu */}
+                                    {(canAccessAnnouncements || canAccessAppointments || canAccessEvents) && (
+                                        <div className="pt-1">
+                                            {!sidebarCollapsed ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleNavGroup('services')}
+                                                        className="w-full flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <Megaphone className="size-3.5" />
+                                                            <span>Parish Services</span>
+                                                        </span>
+                                                        {openNavGroups.services ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                                                    </button>
+                                                    {openNavGroups.services && (
+                                                        <div className="mt-0.5 ml-3 pl-2.5 border-l border-white/10 space-y-0.5">
+                                                            {canAccessAnnouncements && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('announcements')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'announcements'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <Megaphone className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Announcements</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessAppointments && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('appointments')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'appointments'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <CalendarCheck2 className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Appointments</span>
+                                                                </button>
+                                                            )}
+                                                            {canAccessEvents && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectPortal('events')}
+                                                                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                                                                        activePortal === 'events'
+                                                                            ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    <CalendarDays className="size-3.5 shrink-0" />
+                                                                    <span className="truncate">Events</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <div className="space-y-1">
+                                                    {canAccessAnnouncements && (
+                                                        <button type="button" title="Announcements" onClick={() => handleSelectPortal('announcements')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'announcements' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Megaphone className="size-4" /></button>
+                                                    )}
+                                                    {canAccessAppointments && (
+                                                        <button type="button" title="Appointments" onClick={() => handleSelectPortal('appointments')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'appointments' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><CalendarCheck2 className="size-4" /></button>
+                                                    )}
+                                                    {canAccessEvents && (
+                                                        <button type="button" title="Events" onClick={() => handleSelectPortal('events')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'events' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><CalendarDays className="size-4" /></button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+
+                            {/* 5. Analytics (Top-level when permitted by RBAC) */}
                             {canAccessAnalytics && (
                                 <div className="pt-1">
                                     <button
@@ -1580,7 +2024,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                         title="Analytics"
                                         className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
                                             activePortal === 'analytics'
-                                                ? 'bg-amber-400 text-slate-950 font-semibold'
+                                                ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
                                                 : 'text-slate-200 hover:bg-white/10 hover:text-white'
                                         }`}
                                     >
@@ -1590,8 +2034,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 </div>
                             )}
 
-                            {/* 6. Administration Submenu (Super Admin / Authorized Only) */}
-                            {(canAccessRoles || canAccessPermissions || canAccessUserControl || canAccessLogs || canAccessSettings || canAccessAutomation) && (
+                            {/* 6. Administration Submenu (Automatically hidden if empty / unauthorized) */}
+                            {(canAccessUserControl || canAccessRolesAndPermissions || canAccessLogs || canAccessAutomation || canAccessSettings) && (
                                 <div className="pt-2 mt-2 border-t border-white/10">
                                     {!sidebarCollapsed ? (
                                         <>
@@ -1619,35 +2063,21 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                             }`}
                                                         >
                                                             <ShieldCheck className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Users</span>
+                                                            <span className="truncate">User Management</span>
                                                         </button>
                                                     )}
-                                                    {canAccessRoles && (
+                                                    {canAccessRolesAndPermissions && (
                                                         <button
                                                             type="button"
                                                             onClick={() => handleSelectPortal('roles')}
                                                             className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'roles'
-                                                                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                                                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            <Shield className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Roles</span>
-                                                        </button>
-                                                    )}
-                                                    {canAccessPermissions && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectPortal('permissions')}
-                                                            className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                                                                activePortal === 'permissions'
+                                                                activePortal === 'roles' || activePortal === 'permissions'
                                                                     ? 'bg-amber-400 text-slate-950 font-semibold'
                                                                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
                                                             }`}
                                                         >
                                                             <Key className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Permissions</span>
+                                                            <span className="truncate">Roles &amp; Permissions</span>
                                                         </button>
                                                     )}
                                                     {canAccessLogs && (
@@ -1689,7 +2119,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                             }`}
                                                         >
                                                             <Settings className="size-3.5 shrink-0" />
-                                                            <span className="truncate">Settings</span>
+                                                            <span className="truncate">System Settings</span>
                                                         </button>
                                                     )}
                                                 </div>
@@ -1698,16 +2128,19 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     ) : (
                                         <div className="space-y-1">
                                             {canAccessUserControl && (
-                                                <button type="button" title="Users" onClick={() => handleSelectPortal('user-access')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'user-access' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><ShieldCheck className="size-4" /></button>
+                                                <button type="button" title="User Management" onClick={() => handleSelectPortal('user-access')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'user-access' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><ShieldCheck className="size-4" /></button>
                                             )}
-                                            {canAccessRoles && (
-                                                <button type="button" title="Roles" onClick={() => handleSelectPortal('roles')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'roles' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Shield className="size-4" /></button>
+                                            {canAccessRolesAndPermissions && (
+                                                <button type="button" title="Roles & Permissions" onClick={() => handleSelectPortal('roles')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'roles' || activePortal === 'permissions' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Key className="size-4" /></button>
                                             )}
                                             {canAccessLogs && (
                                                 <button type="button" title="Activity Logs" onClick={() => handleSelectPortal('logs')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'logs' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><ClipboardList className="size-4" /></button>
                                             )}
+                                            {canAccessAutomation && (
+                                                <button type="button" title="Automation & Email" onClick={() => handleSelectPortal('automation')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'automation' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Activity className="size-4" /></button>
+                                            )}
                                             {canAccessSettings && (
-                                                <button type="button" title="Settings" onClick={() => handleSelectPortal('settings')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'settings' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Settings className="size-4" /></button>
+                                                <button type="button" title="System Settings" onClick={() => handleSelectPortal('settings')} className={`w-full flex justify-center rounded-lg p-2 cursor-pointer ${activePortal === 'settings' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}><Settings className="size-4" /></button>
                                             )}
                                         </div>
                                     )}
@@ -1737,13 +2170,15 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
                                         <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
                                             <span className={`inline-flex items-center gap-1 font-bold text-[10px] px-2 py-0.5 rounded-full ${
-                                                activeUser.role === 'super_admin'
+                                                isSuperAdmin
                                                     ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
-                                                    : activeUser.role === 'admin'
+                                                    : isStaff
                                                     ? 'bg-indigo-400/20 text-indigo-300 border border-indigo-400/30'
+                                                    : isServant
+                                                    ? 'bg-sky-400/20 text-sky-300 border border-sky-400/30'
                                                     : 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/30'
                                             }`}>
-                                                {activeUser.role === 'super_admin' ? 'Super Admin' : activeUser.role === 'admin' ? 'Parish Admin' : 'Parishioner'}
+                                                {displayRoleLabel}
                                             </span>
                                             <button
                                                 type="button"
@@ -1803,7 +2238,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                     {/* MAIN CONTENT AREA */}
                     <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 bg-slate-50">
                         {/* PORTAL 2: SANCTUARY REALTIME CHECKIN */}
-                        {activePortal === 'checkin' && (
+                        {activePortal === 'checkin' && canAccessCheckin && (
                             <RealtimeKiosk
                                 masses={state.masses}
                                 activeMassId={state.activeMassId}
@@ -1817,15 +2252,17 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 liturgicalSeason={currentSeason}
                                 isParishioner={isParishioner}
                                 linkedParishionerId={linkedParishioner?.id}
-                                canCheckIn={!isParishioner && canAccessCheckin}
+                                canCheckIn={!isParishioner && canOperateKiosk}
                                 canDeleteAttendance={!isParishioner && canDeleteAttendance}
                                 canEditAttendance={!isParishioner && canEditAttendance}
                                 canExcuseAttendance={!isParishioner && canExcuseAttendance}
+                                gracePeriodMinutes={state.systemSettings?.gracePeriodMinutes ?? 15}
+                                lateThresholdMinutes={state.systemSettings?.lateThresholdMinutes ?? 30}
                             />
                         )}
 
                         {/* PORTAL 3: MASS SCHEDULES & ROSTERS */}
-                        {activePortal === 'schedules' && (
+                        {activePortal === 'schedules' && canAccessSchedules && (
                             <MassRoster
                                 masses={state.masses}
                                 parishioners={state.parishioners}
@@ -1846,7 +2283,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                         )}
 
                         {/* PORTAL 4: PARISHIONERS DIRECTORY & ID PASS */}
-                        {activePortal === 'database' && (
+                        {activePortal === 'database' && canAccessDatabase && (
                             <MembersDatabase
                                 parishioners={state.parishioners}
                                 onAddParishioner={handleAddParishioner}
@@ -1894,6 +2331,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                             <AppointmentManagement
                                 canManage={canManageAppointments}
                                 defaultPhone={linkedParishioner?.phone}
+                                autoOpenRequest={autoOpenAppointmentRequest}
+                                onAutoOpenHandled={() => setAutoOpenAppointmentRequest(false)}
                             />
                         )}
 
@@ -1908,7 +2347,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                         )}
 
                         {/* PORTAL 5: PASTORAL REPORT & BULLETIN */}
-                        {activePortal === 'reports' && (
+                        {activePortal === 'reports' && canAccessReports && (
                             <PastoralReport
                                 masses={state.masses}
                                 parishioners={state.parishioners}
@@ -1917,9 +2356,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                             />
                         )}
 
-                        {/* PORTAL 6: RBAC ROLES MATRIX */}
-                        {activePortal === 'roles' && canAccessRoles && (
-                            <RbacRolesMatrix
+                        {/* PORTAL 6 & 7: UNIFIED RBAC ROLES & PERMISSIONS */}
+                        {(activePortal === 'roles' || activePortal === 'permissions') && canAccessRolesAndPermissions && (
+                            <RbacRolesPermissions
                                 roles={state.roles || []}
                                 permissionsList={state.permissionsList || []}
                                 state={state}
@@ -1928,19 +2367,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     saveParishState(newState);
                                 }}
                                 season={currentSeason}
-                            />
-                        )}
-
-                        {/* PORTAL 7: RBAC PERMISSIONS TABLE */}
-                        {activePortal === 'permissions' && canAccessPermissions && (
-                            <RbacPermissionsTable
-                                permissionsList={state.permissionsList || []}
-                                roles={state.roles || []}
-                                state={state}
-                                onStateChange={(newState) => {
-                                    setState(newState);
-                                    saveParishState(newState);
-                                }}
+                                canViewRoles={canAccessRoles}
+                                canViewPermissions={canAccessPermissions}
+                                defaultTab={activePortal === 'permissions' ? 'permissions' : 'roles'}
                             />
                         )}
 
@@ -1954,6 +2383,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     setState(newState);
                                     saveParishState(newState);
                                 }}
+                                currentUserId={activeUser.id}
                             />
                         )}
 

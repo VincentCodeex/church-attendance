@@ -37,13 +37,12 @@ class AutomationController extends Controller
         }
 
         $isAuthorized = $user->isSuperAdmin()
-            || $user->isAdmin()
-            || $user->hasRole(['super_admin', 'Super Admin', 'admin', 'Admin', 'coordinator', 'Coordinator'])
-            || $user->hasPermissionTo('manage-automation')
-            || $user->hasPermissionTo('view-automation');
+            || $user->can('manage-automation')
+            || $user->can('view-automation')
+            || $user->can('manage settings');
 
         if (! $isAuthorized) {
-            abort(403, 'Unauthorized: Access to Automation & Email Management requires administrative privileges.');
+            abort(403, 'Unauthorized: Access to Automation & Email Management requires administrative permissions.');
         }
     }
 

@@ -76,7 +76,7 @@ class RoleSynchronizationService
      * with their complete permission matrices, migrating any legacy/duplicate role links
      * before removing obsolete role records.
      */
-    public function ensureFourCanonicalRoles(): void
+    public function ensureFourCanonicalRoles(bool $resetRolePermissions = false): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
@@ -106,90 +106,95 @@ class RoleSynchronizationService
         // Ensure all core permissions exist
         $allPermissions = Permission::where('guard_name', 'web')->pluck('name')->all();
 
-        // 1. Super Admin receives ALL permissions
+        // 1. Super Admin always receives ALL permissions
         if (! empty($allPermissions)) {
             $superAdminRole->syncPermissions($allPermissions);
         }
 
-        // 2. Staff (verified parish office personnel)
-        $staffPermNames = [
-            'view-dashboard',
-            'view staff dashboard',
-            'access-kiosk-checkin',
-            'record-kiosk-attendance',
-            'record-manual-attendance',
-            'record kiosk attendance',
-            'view-mass-schedules',
-            'view mass schedules',
-            'create-mass',
-            'edit-mass',
-            'assign-ministry-slots',
-            'assign ministry slots',
-            'complete-mass',
-            'complete mass',
-            'view-parishioners-database',
-            'create-parishioner',
-            'edit-parishioner',
-            'print-parishioner-pass',
-            'view members',
-            'create members',
-            'edit members',
-            'archive members',
-            'view attendance',
-            'create attendance',
-            'edit attendance',
-            'mark absent excused',
-            'view-pastoral-reports',
-            'view reports',
-            'export-reports',
-            'export reports',
-            'view notifications',
-            'view-households',
-            'manage-households',
-            'view-announcements',
-            'manage-announcements',
-            'view-appointments',
-            'manage-appointments',
-            'view-events',
-            'manage-events',
-            'view-ministries',
-            'manage-ministries',
-            'view-analytics',
-        ];
-        $existingStaffPerms = array_values(array_intersect($staffPermNames, $allPermissions));
-        $staffRole->syncPermissions($existingStaffPerms);
+        // 2. Staff (verified parish office personnel — default matrix, customizable by Super Admin)
+        if ($resetRolePermissions || $staffRole->permissions()->count() === 0) {
+            $staffPermNames = [
+                'view-dashboard',
+                'view staff dashboard',
+                'access-kiosk-checkin',
+                'record-kiosk-attendance',
+                'record-manual-attendance',
+                'record kiosk attendance',
+                'view-mass-schedules',
+                'view mass schedules',
+                'create-mass',
+                'edit-mass',
+                'assign-ministry-slots',
+                'assign ministry slots',
+                'complete-mass',
+                'complete mass',
+                'view-parishioners-database',
+                'create-parishioner',
+                'edit-parishioner',
+                'print-parishioner-pass',
+                'view members',
+                'create members',
+                'edit members',
+                'archive members',
+                'view attendance',
+                'create attendance',
+                'edit attendance',
+                'mark absent excused',
+                'view-pastoral-reports',
+                'view reports',
+                'export-reports',
+                'export reports',
+                'view notifications',
+                'view-households',
+                'manage-households',
+                'view-announcements',
+                'manage-announcements',
+                'view-appointments',
+                'approve-appointments',
+                'manage-appointments',
+                'view-events',
+                'manage-events',
+                'view-ministries',
+                'manage-ministries',
+            ];
+            $existingStaffPerms = array_values(array_intersect($staffPermNames, $allPermissions));
+            $staffRole->syncPermissions($existingStaffPerms);
+        }
 
-        // 3. Servant (verified active ministry member)
-        $servantPermNames = [
-            'view-dashboard',
-            'view user dashboard',
-            'access-kiosk-checkin',
-            'view-mass-schedules',
-            'view mass schedules',
-            'view-announcements',
-            'view-appointments',
-            'request-appointments',
-            'view-events',
-            'view-ministries',
-            'view notifications',
-        ];
-        $existingServantPerms = array_values(array_intersect($servantPermNames, $allPermissions));
-        $servantRole->syncPermissions($existingServantPerms);
+        // 3. Servant (verified active ministry member — default matrix, customizable by Super Admin)
+        if ($resetRolePermissions || $servantRole->permissions()->count() === 0) {
+            $servantPermNames = [
+                'view-dashboard',
+                'view user dashboard',
+                'view attendance',
+                'view-mass-schedules',
+                'view mass schedules',
+                'view-announcements',
+                'view-events',
+                'view-ministries',
+                'view notifications',
+            ];
+            $existingServantPerms = array_values(array_intersect($servantPermNames, $allPermissions));
+            $servantRole->syncPermissions($existingServantPerms);
+        }
 
-        // 4. Parishioner (general registered member without active ministry)
-        $parishionerPermNames = [
-            'view-dashboard',
-            'view user dashboard',
-            'view-mass-schedules',
-            'view mass schedules',
-            'view-announcements',
-            'view-appointments',
-            'request-appointments',
-            'view-events',
-            'view notifications',
-        ];
-        $existingParishionerPerms = array_values(array_intersect($parishionerPermNames, $allPermissions));
-        $parishionerRole->syncPermissions($existingParishionerPerms);
+        // 4. Parishioner (general registered member — default matrix, customizable by Super Admin)
+        if ($resetRolePermissions || $parishionerRole->permissions()->count() === 0) {
+            $parishionerPermNames = [
+                'view-dashboard',
+                'view user dashboard',
+                'view-mass-schedules',
+                'view mass schedules',
+                'view-announcements',
+                'view-appointments',
+                'request-appointments',
+                'view-events',
+                'view-households',
+                'view notifications',
+            ];
+            $existingParishionerPerms = array_values(array_intersect($parishionerPermNames, $allPermissions));
+            $parishionerRole->syncPermissions($existingParishionerPerms);
+        }
 
         // Migrate any users attached to legacy/duplicate roles before deleting obsolete roles
         // Use PHP exact comparison so MySQL case-insensitive collations never retain mismatched casing

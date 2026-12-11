@@ -36,6 +36,8 @@ interface RealtimeKioskProps {
     canDeleteAttendance?: boolean;
     canEditAttendance?: boolean;
     canExcuseAttendance?: boolean;
+    gracePeriodMinutes?: number;
+    lateThresholdMinutes?: number;
 }
 
 export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
@@ -55,6 +57,8 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
     canDeleteAttendance = true,
     canEditAttendance = false,
     canExcuseAttendance = false,
+    gracePeriodMinutes = 15,
+    lateThresholdMinutes = 30,
 }) => {
     const [pinInput, setPinInput] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
@@ -106,11 +110,22 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
         const formattedHour = hours % 12 || 12;
         const formattedTime = `${String(formattedHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${ampm}`;
 
+        // Calculate punctuality status dynamically using System Settings (gracePeriodMinutes & lateThresholdMinutes)
         let status: AttendanceRecord['status'] = 'On-Time';
-        if (minutes >= 40 && minutes < 55) {
-            status = 'Grace Period';
-        } else if (minutes >= 55) {
-            status = 'Late';
+        const massStart = new Date(`${currentMass.date} ${currentMass.time}`);
+        if (!Number.isNaN(massStart.getTime())) {
+            const minutesAfterStart = Math.floor((now.getTime() - massStart.getTime()) / 60000);
+            if (minutesAfterStart >= lateThresholdMinutes) {
+                status = 'Late';
+            } else if (minutesAfterStart >= gracePeriodMinutes) {
+                status = 'Grace Period';
+            }
+        } else {
+            if (minutes >= lateThresholdMinutes) {
+                status = 'Late';
+            } else if (minutes >= gracePeriodMinutes) {
+                status = 'Grace Period';
+            }
         }
 
         const newRecord: Omit<AttendanceRecord, 'id'> = {

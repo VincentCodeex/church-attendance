@@ -318,8 +318,9 @@ export async function apiSyncAllRoles(): Promise<{ success: boolean; message: st
 export async function apiCreateRbacAdmin(data: {
     name: string;
     email: string;
-    role: 'super_admin' | 'staff' | 'admin';
+    role: 'super_admin' | 'staff' | 'servant' | 'parishioner' | 'admin';
     pin: string;
+    password?: string;
     title?: string;
 }): Promise<{ success: boolean; message: string; state: ParishState }> {
     const res = await fetch('/api/parish/users/admin', {
@@ -328,7 +329,49 @@ export async function apiCreateRbacAdmin(data: {
         body: JSON.stringify(data),
     });
     const result = await res.json();
-    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to create administrator');
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to create user account');
+    return result;
+}
+
+export async function apiUpdateUserAccount(
+    userId: string,
+    data: { name: string; email: string; status?: 'active' | 'inactive'; title?: string }
+): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/users/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to update user account');
+    return result;
+}
+
+export async function apiToggleUserStatus(
+    userId: string,
+    status?: 'active' | 'inactive'
+): Promise<{ success: boolean; status: string; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/users/${userId}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(status ? { status } : {}),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to change account status');
+    return result;
+}
+
+export async function apiResetUserPassword(
+    userId: string,
+    newPassword: string
+): Promise<{ success: boolean; message: string; state: ParishState }> {
+    const res = await fetch(`/api/parish/users/${userId}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ new_password: newPassword }),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.message || 'Failed to reset password/PIN');
     return result;
 }
 

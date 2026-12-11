@@ -198,14 +198,10 @@ export function RbacRolesMatrix({
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800 transition-all cursor-pointer self-start sm:self-auto"
-                    >
-                        <Plus className="size-4 text-amber-400" />
-                        <span>Add Role</span>
-                    </button>
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs font-bold text-amber-900 self-start sm:self-auto">
+                        <Lock className="size-3.5 text-amber-600" />
+                        <span>4 Canonical Parish Roles</span>
+                    </span>
                 </div>
             </div>
 

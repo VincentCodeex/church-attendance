@@ -30,11 +30,14 @@ class IntegratedParishSeeder extends Seeder
             ['name' => 'view-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'request-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'manage-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
+            ['name' => 'approve-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'view-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
             ['name' => 'manage-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
             ['name' => 'view-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
             ['name' => 'manage-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
             ['name' => 'view-analytics', 'category' => 'Analytics', 'module' => 'Parish Reports & Analytics'],
+            ['name' => 'view-automation', 'category' => 'Automation', 'module' => 'Automation & Email'],
+            ['name' => 'manage-automation', 'category' => 'Automation', 'module' => 'Automation & Email'],
         ];
 
         foreach ($newPermissions as $item) {

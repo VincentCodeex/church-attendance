@@ -19,8 +19,8 @@ class MinistryController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
-        if (! $user->isAdmin() && ! $user->isStaff() && ! $user->can('manage-ministries')) {
-            abort(403, 'Unauthorized: Only administrators and ministry coordinators can manage ministries.');
+        if (! $user->isSuperAdmin() && ! $user->can('manage-ministries')) {
+            abort(403, 'Unauthorized: Permission to manage ministries is required.');
         }
     }
 
@@ -30,8 +30,39 @@ class MinistryController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
+        if (! $user->isSuperAdmin() && ! $user->can('view-ministries') && ! $user->can('manage-ministries')) {
+            abort(403, 'Unauthorized: Permission to view ministries is required.');
+        }
 
-        $ministries = Ministry::with(['coordinator', 'parishioners'])->orderBy('name')->get();
+        $canManageAll = $user->isSuperAdmin() || $user->can('manage-ministries');
+        $query = Ministry::with(['coordinator', 'parishioners'])->orderBy('name');
+
+        // Non-managers (e.g., Servants viewing "My Ministry") see only ministries they belong to
+        if (! $canManageAll) {
+            $myParishioner = Parishioner::query()
+                ->when($user->parishioner_id, fn ($q) => $q->where('id', $user->parishioner_id))
+                ->orWhereRaw('LOWER(email) = ?', [strtolower(trim((string) $user->email))])
+                ->first();
+
+            if ($myParishioner) {
+                $myMinistryIds = $myParishioner->ministries()->pluck('ministries.id')->all();
+                $query->where(function ($q) use ($myMinistryIds, $myParishioner) {
+                    if (! empty($myMinistryIds)) {
+                        $q->whereIn('id', $myMinistryIds);
+                    }
+                    if (! empty($myParishioner->ministry) && strtolower($myParishioner->ministry) !== 'none') {
+                        $q->orWhere('name', $myParishioner->ministry);
+                    }
+                    if (empty($myMinistryIds) && (empty($myParishioner->ministry) || strtolower($myParishioner->ministry) === 'none')) {
+                        $q->whereRaw('1 = 0');
+                    }
+                });
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
+
+        $ministries = $query->get();
         $attendanceCounts = AttendanceRecord::query()
             ->selectRaw('ministry, COUNT(*) as total')
             ->groupBy('ministry')

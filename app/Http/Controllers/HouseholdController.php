@@ -18,7 +18,7 @@ class HouseholdController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
-        if (! $user->isStaff() && ! $user->can('view-households') && ! $user->isParishioner()) {
+        if (! $user->isSuperAdmin() && ! $user->can('view-households') && ! $user->can('manage-households')) {
             abort(403, 'Unauthorized to view household records.');
         }
     }
@@ -29,8 +29,8 @@ class HouseholdController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
-        if (! $user->isAdmin() && ! $user->isStaff() && ! $user->can('manage-households')) {
-            abort(403, 'Unauthorized: Only parish staff and administrators can manage households.');
+        if (! $user->isSuperAdmin() && ! $user->can('manage-households')) {
+            abort(403, 'Unauthorized: Permission to manage households is required.');
         }
     }
 
@@ -41,8 +41,13 @@ class HouseholdController extends Controller
 
         $query = Household::with(['members', 'representative'])->orderBy('family_name');
 
-        // Parishioners can only see their own household (RA 10173 privacy isolation)
-        if (! $user->isStaff() && ! $user->can('view-households')) {
+        // Users without parish-wide household management/roster access only see their own household (RA 10173 privacy isolation)
+        $canViewDirectory = $user->isSuperAdmin()
+            || $user->can('manage-households')
+            || $user->can('view-parishioners-database')
+            || $user->can('view members');
+
+        if (! $canViewDirectory) {
             $myParishioner = Parishioner::query()
                 ->when($user->parishioner_id, fn ($q) => $q->where('id', $user->parishioner_id))
                 ->orWhere('email', strtolower(trim((string) $user->email)))

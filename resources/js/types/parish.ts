@@ -477,6 +477,7 @@ export interface RbacUser {
     email: string;
     pin: string;
     role: string;
+    status?: string;
     roles: string[];
     parishionerId?: string | null;
     adminId?: string | null;

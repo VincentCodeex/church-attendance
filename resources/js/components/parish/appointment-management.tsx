@@ -26,9 +26,16 @@ import {
 interface AppointmentManagementProps {
     canManage: boolean;
     defaultPhone?: string;
+    autoOpenRequest?: boolean;
+    onAutoOpenHandled?: () => void;
 }
 
-export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ canManage, defaultPhone }) => {
+export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
+    canManage,
+    defaultPhone,
+    autoOpenRequest = false,
+    onAutoOpenHandled,
+}) => {
     const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
     const [types, setTypes] = useState<AppointmentTypeRecord[]>([]);
     const [loading, setLoading] = useState(true);
@@ -84,6 +91,13 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({ ca
     useEffect(() => {
         loadAppointments();
     }, []);
+
+    useEffect(() => {
+        if (autoOpenRequest) {
+            setShowBookModal(true);
+            onAutoOpenHandled?.();
+        }
+    }, [autoOpenRequest]);
 
     useEffect(() => {
         if (!showBookModal || !selectedDate || !selectedTypeId) return;

@@ -108,7 +108,7 @@ class IntegratedParishManagementTest extends TestCase
             'parishioner_id' => $this->parishionerB->id,
             'status' => 'active',
         ]);
-        $this->parishionerUserB->syncRoles(['Servant']);
+        $this->parishionerUserB->syncRoles(['Parishioner']);
     }
 
     public function test_module_1_register_general_parishioner_without_ministry_and_export_csv(): void

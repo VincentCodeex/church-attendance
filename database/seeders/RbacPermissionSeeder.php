@@ -108,12 +108,15 @@ class RbacPermissionSeeder extends Seeder
             ['name' => 'manage-announcements', 'category' => 'Announcements', 'module' => 'Announcement Center'],
             ['name' => 'view-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'request-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
+            ['name' => 'approve-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'manage-appointments', 'category' => 'Appointments', 'module' => 'Parish Appointments'],
             ['name' => 'view-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
             ['name' => 'manage-events', 'category' => 'Events', 'module' => 'Parish Events & Calendar'],
             ['name' => 'view-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
             ['name' => 'manage-ministries', 'category' => 'Ministries', 'module' => 'Ministry Management'],
             ['name' => 'view-analytics', 'category' => 'Analytics', 'module' => 'Parish Reports & Analytics'],
+            ['name' => 'view-automation', 'category' => 'Administration', 'module' => 'Automation & Email'],
+            ['name' => 'manage-automation', 'category' => 'Administration', 'module' => 'Automation & Email'],
         ];
 
         // Seed / Update Permissions in database
@@ -126,7 +129,7 @@ class RbacPermissionSeeder extends Seeder
 
         // Enforce EXACTLY the four canonical primary roles: Super Admin, Staff, Servant, Parishioner
         $roleSync = app(RoleSynchronizationService::class);
-        $roleSync->ensureFourCanonicalRoles();
+        $roleSync->ensureFourCanonicalRoles(true);
 
         // --- SEED AUTH USERS ---
 

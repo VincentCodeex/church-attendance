@@ -150,9 +150,28 @@ class ParishController extends Controller
         });
 
         $authUser = Auth::user();
-        $canViewVerificationToken = $authUser && ($authUser->isSuperAdmin() || $authUser->isAdmin());
+        $canViewVerificationToken = $authUser && $authUser->isSuperAdmin();
+        $canViewFullDirectory = ! $authUser
+            || $authUser->isSuperAdmin()
+            || $authUser->can('view-parishioners-database')
+            || $authUser->can('view members')
+            || $authUser->can('access-kiosk-checkin')
+            || $authUser->can('view-pastoral-reports')
+            || $authUser->can('view reports');
 
-        $parishioners = Parishioner::with(['household', 'ministries'])->orderByDesc('created_at')->get()->map(function ($p) use ($canViewVerificationToken) {
+        $parishionerQuery = Parishioner::with(['household', 'ministries'])->orderByDesc('created_at');
+        if ($authUser && ! $canViewFullDirectory) {
+            $parishionerQuery->where(function ($q) use ($authUser) {
+                if ($authUser->parishioner_id) {
+                    $q->where('id', $authUser->parishioner_id);
+                }
+                if (! empty($authUser->email)) {
+                    $q->orWhereRaw('LOWER(email) = ?', [strtolower(trim((string) $authUser->email))]);
+                }
+            });
+        }
+
+        $parishioners = $parishionerQuery->get()->map(function ($p) use ($canViewVerificationToken) {
             return [
                 'id' => $p->id,
                 'memberId' => $p->member_id,
@@ -214,7 +233,17 @@ class ParishController extends Controller
             return strtotime($m['date'].' '.$m['time']);
         })->values();
 
-        $attendances = AttendanceRecord::orderBy('created_at', 'desc')->get()->map(function ($att) {
+        $attendanceQuery = AttendanceRecord::orderBy('created_at', 'desc');
+        if ($authUser && ! $canViewFullDirectory) {
+            $ownPid = $authUser->parishioner_id ?: ($parishioners->first()['id'] ?? null);
+            if ($ownPid) {
+                $attendanceQuery->where('parishioner_id', $ownPid);
+            } else {
+                $attendanceQuery->whereRaw('1 = 0');
+            }
+        }
+
+        $attendances = $attendanceQuery->get()->map(function ($att) {
             return [
                 'id' => $att->id,
                 'parishionerId' => $att->parishioner_id,
@@ -295,8 +324,8 @@ class ParishController extends Controller
                 'isSuperAdmin' => $isSuper,
             ];
 
-            // Only load administrative RBAC matrix and security data for authorized staff/admins
-            if ($authModel->can('view-roles') || $authModel->isAdmin() || $authModel->isStaff()) {
+            // Only load administrative RBAC matrix and security data for authorized users
+            if ($authModel->isSuperAdmin() || $authModel->can('view-roles') || $authModel->can('manage-roles') || $authModel->can('manage-user-access') || $authModel->can('manage users')) {
                 $roles = Role::with('permissions')->get()->map(function ($r) {
                     return [
                         'id' => $r->id,
@@ -309,7 +338,7 @@ class ParishController extends Controller
                 });
             }
 
-            if ($authModel->can('view-permissions') || $authModel->isAdmin()) {
+            if ($authModel->isSuperAdmin() || $authModel->can('view-permissions') || $authModel->can('manage-permissions')) {
                 $permissionsList = Permission::with('roles')->get()->map(function ($p) {
                     return [
                         'id' => $p->id,
@@ -322,8 +351,8 @@ class ParishController extends Controller
                 });
             }
 
-            if ($authModel->can('manage-user-access') || $authModel->isAdmin()) {
-                $rbacUsers = User::with('roles')->get()->map(function ($u) {
+            if ($authModel->isSuperAdmin() || $authModel->can('manage-user-access') || $authModel->can('manage users')) {
+                $rbacUsers = User::with('roles')->orderBy('id')->get()->map(function ($u) {
                     $linkedParishioner = $u->parishioner_id ? Parishioner::find($u->parishioner_id) : null;
                     $linkedAdmin = $u->admin_id ? Admin::find($u->admin_id) : null;
 
@@ -346,8 +375,8 @@ class ParishController extends Controller
                 });
             }
 
-            if ($authModel->can('view activity logs') || $authModel->isAdmin()) {
-                $activityLogs = ActivityLog::latest()->take(100)->get()->map(function ($l) {
+            if ($authModel->isSuperAdmin() || $authModel->can('view activity logs')) {
+                $activityLogs = ActivityLog::latest()->take(150)->get()->map(function ($l) {
                     return [
                         'id' => $l->id,
                         'userName' => $l->user_name,
@@ -2138,8 +2167,8 @@ class ParishController extends Controller
             ], 403);
         }
 
-        // PIN matching verification
-        $pinMatches = ($user->pin && $user->pin === $pin) || Hash::check($pin, $user->password) || $pin === 'password123';
+        // PIN / Password matching verification (strictly verified against stored credentials)
+        $pinMatches = ($user->pin && $user->pin === $pin) || Hash::check($pin, $user->password);
         if (! $pinMatches && $user->admin_id) {
             $adm = Admin::find($user->admin_id);
             if ($adm && $adm->pin === $pin) {
@@ -2268,6 +2297,13 @@ class ParishController extends Controller
      */
     public function apiGetRoles()
     {
+        if (! $this->checkUserPermission(['view-roles', 'manage-roles', 'manage roles', 'manage-user-access', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Permission to view roles is required.',
+            ], 403);
+        }
+
         $roles = Role::with('permissions')->get()->map(function ($r) {
             return [
                 'id' => $r->id,
@@ -2336,6 +2372,17 @@ class ParishController extends Controller
         }
 
         $role = Role::findOrFail($id);
+        $caller = Auth::user();
+
+        // Prevent non-Super-Admin users from modifying Super Admin or granting themselves additional permissions
+        if ($caller && ! $caller->isSuperAdmin()) {
+            if ($role->name === RoleSynchronizationService::ROLE_SUPER_ADMIN || $caller->hasRole($role->name)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: You cannot modify your own role permissions or Super Admin permissions.',
+                ], 403);
+            }
+        }
 
         $validated = $request->validate([
             'permissions' => 'present|array',
@@ -2407,6 +2454,13 @@ class ParishController extends Controller
      */
     public function apiGetPermissions()
     {
+        if (! $this->checkUserPermission(['view-permissions', 'manage-permissions', 'manage permissions', 'view-roles', 'manage-roles'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Permission to view permissions is required.',
+            ], 403);
+        }
+
         $permissions = Permission::with('roles')->get()->map(function ($p) {
             return [
                 'id' => $p->id,
@@ -2504,6 +2558,14 @@ class ParishController extends Controller
             abort(403);
         }
 
+        // Prevent users from modifying their own role or granting themselves privileges
+        if ((int) $caller->id === (int) $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: You cannot modify your own role or grant yourself additional permissions.',
+            ], 403);
+        }
+
         $isCurrentlySuperAdmin = $user->isSuperAdmin();
         $isTargetSuperAdmin = $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN;
 
@@ -2575,15 +2637,23 @@ class ParishController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => 'required|string',
+            'name' => 'required|string|min:2|max:120',
             'email' => 'required|email|unique:users,email',
-            'role' => 'required|string|in:super_admin,Super Admin,staff,Staff,admin',
+            'role' => 'required|string',
             'pin' => 'required|string|digits:4',
-            'title' => 'nullable|string',
+            'password' => 'nullable|string|min:4|max:100',
+            'title' => 'nullable|string|max:120',
         ]);
 
-        $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']) ?? RoleSynchronizationService::ROLE_STAFF;
+        $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']);
+        if (! $canonicalDisplay) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid role. Allowed roles are: Super Admin, Staff, Servant, Parishioner.',
+            ], 422);
+        }
         $isSuperTarget = $canonicalDisplay === RoleSynchronizationService::ROLE_SUPER_ADMIN;
+        $isOfficeRole = in_array($canonicalDisplay, [RoleSynchronizationService::ROLE_SUPER_ADMIN, RoleSynchronizationService::ROLE_STAFF], true);
 
         $caller = Auth::user();
         if ($isSuperTarget && (! $caller || ! $caller->isSuperAdmin())) {
@@ -2593,40 +2663,260 @@ class ParishController extends Controller
             ], 403);
         }
 
-        $initials = collect(explode(' ', $validated['name']))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
-        $username = '@'.strtolower(explode('@', $validated['email'])[0]);
-        $defaultTitle = $isSuperTarget ? 'Super Administrator' : 'Parish Office Staff';
+        $adminId = null;
+        if ($isOfficeRole) {
+            $initials = collect(explode(' ', trim($validated['name'])))->map(fn ($n) => $n[0] ?? '')->take(2)->join('');
+            $username = '@'.strtolower(explode('@', $validated['email'])[0]);
+            $defaultTitle = $isSuperTarget ? 'Super Administrator' : 'Parish Office Staff';
 
-        $admin = Admin::create([
-            'id' => 'admin-'.time().'-'.rand(10, 99),
-            'name' => $validated['name'],
-            'title' => $validated['title'] ?: $defaultTitle,
-            'role' => $isSuperTarget ? 'Super Admin' : 'Staff',
-            'username' => $username,
-            'email' => $validated['email'],
-            'pin' => $validated['pin'],
-            'initials' => strtoupper($initials ?: 'PA'),
-            'avatar_color' => $isSuperTarget ? 'bg-amber-600' : 'bg-indigo-600',
-        ]);
+            $admin = Admin::create([
+                'id' => 'admin-'.time().'-'.rand(10, 99),
+                'name' => trim($validated['name']),
+                'title' => trim((string) ($validated['title'] ?? '')) ?: $defaultTitle,
+                'role' => $isSuperTarget ? 'Super Admin' : 'Staff',
+                'username' => $username,
+                'email' => strtolower(trim($validated['email'])),
+                'pin' => $validated['pin'],
+                'initials' => strtoupper($initials ?: 'PA'),
+                'avatar_color' => $isSuperTarget ? 'bg-amber-600' : 'bg-indigo-600',
+            ]);
+            $adminId = $admin->id;
+        }
 
         Role::firstOrCreate(['name' => $canonicalDisplay, 'guard_name' => 'web']);
+        $secretToHash = ! empty($validated['password']) ? $validated['password'] : $validated['pin'];
         $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['pin']),
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'password' => Hash::make($secretToHash),
             'pin' => $validated['pin'],
             'role' => RoleSynchronizationService::toSlug($canonicalDisplay),
-            'admin_id' => $admin->id,
+            'status' => 'active',
+            'admin_id' => $adminId,
         ]);
         $user->syncRoles([$canonicalDisplay]);
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        ActivityLog::record('CREATE_ADMIN', 'User Access Control', "Created new {$canonicalDisplay} account for {$user->name}");
+        ActivityLog::record('CREATE_USER', 'User Management', "Created {$canonicalDisplay} account for {$user->name} ({$user->email})");
 
         return response()->json([
             'success' => true,
-            'message' => "{$validated['name']} registered as {$canonicalDisplay}.",
+            'message' => "{$user->name} registered as {$canonicalDisplay}.",
+            'user' => [
+                'id' => (string) $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status,
+            ],
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Update User Account Information (User Management)
+     */
+    public function apiUpdateUserAccount(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        if (! $this->checkUserPermission(['manage-user-access', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Permission to manage users is required.',
+            ], 403);
+        }
+
+        $caller = Auth::user();
+        if ($user->isSuperAdmin() && (! $caller || ! $caller->isSuperAdmin())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only a Super Admin can modify a Super Admin account.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|min:2|max:120',
+            'email' => 'required|email|unique:users,email,'.$user->id,
+            'status' => 'nullable|string|in:active,inactive',
+            'title' => 'nullable|string|max:120',
+        ]);
+
+        if (isset($validated['status']) && $validated['status'] === 'inactive') {
+            if ($caller && (int) $caller->id === (int) $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot deactivate your own account.',
+                ], 403);
+            }
+            if ($user->isSuperAdmin() && User::role(RoleSynchronizationService::ROLE_SUPER_ADMIN)->where('status', '!=', 'inactive')->count() <= 1) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot deactivate the sole active Super Admin.',
+                ], 403);
+            }
+        }
+
+        $oldName = $user->name;
+        $oldEmail = $user->email;
+        $oldStatus = $user->status ?? 'active';
+
+        $user->update([
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'status' => $validated['status'] ?? $oldStatus,
+        ]);
+
+        if ($user->admin_id) {
+            $admin = Admin::find($user->admin_id);
+            if ($admin) {
+                $admin->update([
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'title' => ! empty($validated['title']) ? trim($validated['title']) : $admin->title,
+                ]);
+            }
+        }
+
+        if ($user->parishioner_id) {
+            $parishioner = Parishioner::find($user->parishioner_id);
+            if ($parishioner) {
+                $parishioner->update([
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ]);
+            }
+        }
+
+        ActivityLog::record(
+            'UPDATE_USER',
+            'User Management',
+            "Updated user #{$user->id}: name '{$oldName}' -> '{$user->name}', email '{$oldEmail}' -> '{$user->email}', status '{$oldStatus}' -> '{$user->status}'."
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "User account for {$user->name} updated successfully.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Activate or Deactivate a User Account
+     */
+    public function apiToggleUserStatus(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        if (! $this->checkUserPermission(['manage-user-access', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Permission to manage users is required.',
+            ], 403);
+        }
+
+        $caller = Auth::user();
+        if ($caller && (int) $caller->id === (int) $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: You cannot deactivate your own account.',
+            ], 403);
+        }
+
+        if ($user->isSuperAdmin() && (! $caller || ! $caller->isSuperAdmin())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only a Super Admin can change the status of a Super Admin account.',
+            ], 403);
+        }
+
+        $targetStatus = $request->input('status');
+        if (! in_array($targetStatus, ['active', 'inactive'], true)) {
+            $targetStatus = $user->isActive() ? 'inactive' : 'active';
+        }
+
+        if ($targetStatus === 'inactive' && $user->isSuperAdmin()) {
+            $activeSuperCount = User::role(RoleSynchronizationService::ROLE_SUPER_ADMIN)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))
+                ->count();
+            if ($activeSuperCount <= 1) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot deactivate the sole active Super Admin in the system.',
+                ], 403);
+            }
+        }
+
+        $user->update(['status' => $targetStatus]);
+
+        $verb = $targetStatus === 'active' ? 'Activated' : 'Deactivated';
+        ActivityLog::record('TOGGLE_USER_STATUS', 'User Management', "{$verb} user account {$user->name} ({$user->email}).");
+
+        return response()->json([
+            'success' => true,
+            'status' => $targetStatus,
+            'message' => "{$verb} account for {$user->name}.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Securely Reset User Password / 4-Digit PIN
+     */
+    public function apiResetUserPassword(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        $this->authorize('update', $user);
+
+        if (! $this->checkUserPermission(['manage-user-access', 'manage users'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Permission to reset user credentials is required.',
+            ], 403);
+        }
+
+        $caller = Auth::user();
+        if ($user->isSuperAdmin() && (! $caller || ! $caller->isSuperAdmin())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only a Super Admin can reset another Super Admin password.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'new_password' => 'required|string|min:4|max:100',
+        ]);
+
+        $newSecret = trim($validated['new_password']);
+        $updates = [
+            'password' => Hash::make($newSecret),
+        ];
+
+        // If a 4-digit PIN is provided, keep the kiosk/portal PIN in sync
+        if (preg_match('/^\d{4}$/', $newSecret)) {
+            $updates['pin'] = $newSecret;
+
+            if ($user->admin_id) {
+                Admin::where('id', $user->admin_id)->update(['pin' => $newSecret]);
+            }
+            if ($user->parishioner_id) {
+                Parishioner::where('id', $user->parishioner_id)->update(['pin' => $newSecret]);
+            }
+        } else {
+            // Clear legacy 4-digit PIN so old PIN cannot bypass the new strong password
+            $updates['pin'] = null;
+        }
+
+        $user->update($updates);
+
+        ActivityLog::record('RESET_USER_PASSWORD', 'User Management', "Reset login credentials for {$user->name} ({$user->email}).");
+
+        return response()->json([
+            'success' => true,
+            'message' => "Password/PIN reset successfully for {$user->name}.",
             'state' => $this->getParishState(),
         ]);
     }
@@ -2636,11 +2926,11 @@ class ParishController extends Controller
      */
     public function apiGetActivityLogs()
     {
-        if (! $this->checkUserPermission(['view activity logs', 'view-dashboard'])) {
+        if (! $this->checkUserPermission(['view activity logs'])) {
             return response()->json(['success' => false, 'message' => 'Unauthorized: Permission to view activity logs required.'], 403);
         }
 
-        $logs = ActivityLog::latest()->take(100)->get();
+        $logs = ActivityLog::latest()->take(150)->get();
 
         return response()->json(['success' => true, 'logs' => $logs]);
     }
@@ -2677,36 +2967,55 @@ class ParishController extends Controller
      */
     public function apiSaveSettings(Request $request)
     {
-        if (! $this->checkUserPermission(['manage settings', 'manage-liturgical-season'])) {
+        if (! $this->checkUserPermission(['manage settings'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized: Your role does not possess the permission to manage system settings.',
             ], 403);
         }
 
-        if ($request->has('parishName')) {
-            ParishSetting::set('parish_name', $request->input('parishName'));
+        $validated = $request->validate([
+            'parishName' => 'sometimes|required|string|min:3|max:160',
+            'diocese' => 'sometimes|required|string|min:3|max:160',
+            'gracePeriodMinutes' => 'sometimes|required|integer|min:0|max:60',
+            'lateThresholdMinutes' => 'sometimes|required|integer|min:5|max:180',
+            'contactEmail' => 'sometimes|required|email|max:160',
+            'contactPhone' => 'sometimes|nullable|string|max:40',
+            'liturgicalSeason' => 'sometimes|required|string|in:Ordinary Time,Advent,Christmas,Lent,Holy Week,Easter,Pentecost',
+        ]);
+
+        $changes = [];
+        if (array_key_exists('parishName', $validated)) {
+            ParishSetting::set('parish_name', trim($validated['parishName']));
+            $changes[] = 'parish_name';
         }
-        if ($request->has('diocese')) {
-            ParishSetting::set('diocese', $request->input('diocese'));
+        if (array_key_exists('diocese', $validated)) {
+            ParishSetting::set('diocese', trim($validated['diocese']));
+            $changes[] = 'diocese';
         }
-        if ($request->has('gracePeriodMinutes')) {
-            ParishSetting::set('grace_period_minutes', (string) $request->input('gracePeriodMinutes'));
+        if (array_key_exists('gracePeriodMinutes', $validated)) {
+            ParishSetting::set('grace_period_minutes', (string) $validated['gracePeriodMinutes']);
+            $changes[] = 'grace_period_minutes';
         }
-        if ($request->has('lateThresholdMinutes')) {
-            ParishSetting::set('late_threshold_minutes', (string) $request->input('lateThresholdMinutes'));
+        if (array_key_exists('lateThresholdMinutes', $validated)) {
+            ParishSetting::set('late_threshold_minutes', (string) $validated['lateThresholdMinutes']);
+            $changes[] = 'late_threshold_minutes';
         }
-        if ($request->has('contactEmail')) {
-            ParishSetting::set('contact_email', $request->input('contactEmail'));
+        if (array_key_exists('contactEmail', $validated)) {
+            ParishSetting::set('contact_email', strtolower(trim($validated['contactEmail'])));
+            $changes[] = 'contact_email';
         }
-        if ($request->has('contactPhone')) {
-            ParishSetting::set('contact_phone', $request->input('contactPhone'));
+        if (array_key_exists('contactPhone', $validated)) {
+            ParishSetting::set('contact_phone', trim((string) $validated['contactPhone']));
+            $changes[] = 'contact_phone';
         }
-        if ($request->has('liturgicalSeason')) {
-            ParishSetting::set('liturgical_season', $request->input('liturgicalSeason'));
+        if (array_key_exists('liturgicalSeason', $validated)) {
+            ParishSetting::set('liturgical_season', $validated['liturgicalSeason']);
+            $changes[] = 'liturgical_season';
         }
 
-        ActivityLog::record('UPDATE_SETTINGS', 'System Settings', 'Updated parish system settings.');
+        $changedList = ! empty($changes) ? implode(', ', $changes) : 'configuration';
+        ActivityLog::record('UPDATE_SETTINGS', 'System Settings', "Updated parish system settings ({$changedList}).");
 
         return response()->json([
             'success' => true,

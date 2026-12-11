@@ -23,8 +23,8 @@ class ParishAnalyticsController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
-        if (! $user->isAdmin() && ! $user->isStaff() && ! $user->can('view-analytics') && ! $user->can('view-pastoral-reports')) {
-            abort(403, 'Unauthorized: Analytics access requires administrative or staff privileges.');
+        if (! $user->isSuperAdmin() && ! $user->can('view-analytics')) {
+            abort(403, 'Unauthorized: Analytics permission is required.');
         }
     }
 

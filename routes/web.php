@@ -195,6 +195,9 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::get('/permissions', [ParishController::class, 'apiGetPermissions']);
         Route::post('/permissions', [ParishController::class, 'apiCreatePermission']);
         Route::put('/users/{id}/role', [ParishController::class, 'apiUpdateUserRole']);
+        Route::put('/users/{id}', [ParishController::class, 'apiUpdateUserAccount']);
+        Route::post('/users/{id}/status', [ParishController::class, 'apiToggleUserStatus']);
+        Route::post('/users/{id}/reset-password', [ParishController::class, 'apiResetUserPassword']);
         Route::post('/users/admin', [ParishController::class, 'apiCreateSuperAdminOrAdmin']);
 
         // Extended RBAC features (Activity Logs, Notifications, Settings)

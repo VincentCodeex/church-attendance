@@ -27,8 +27,8 @@ class AnnouncementController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
-        if (! $user->isAdmin() && ! $user->isStaff() && ! $user->can('manage-announcements')) {
-            abort(403, 'Unauthorized: Only parish administrators and staff can manage announcements.');
+        if (! $user->isSuperAdmin() && ! $user->can('manage-announcements')) {
+            abort(403, 'Unauthorized: Permission to manage announcements is required.');
         }
     }
 
@@ -131,8 +131,11 @@ class AnnouncementController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
+        if (! $user->isSuperAdmin() && ! $user->can('view-announcements') && ! $user->can('manage-announcements')) {
+            abort(403, 'Unauthorized: Permission to view announcements is required.');
+        }
 
-        $canManage = $user->isAdmin() || $user->isStaff() || $user->can('manage-announcements');
+        $canManage = $user->isSuperAdmin() || $user->can('manage-announcements');
         $query = Announcement::withCount('reads')
             ->orderByDesc('is_urgent')
             ->orderByDesc('published_at')

@@ -17,7 +17,7 @@ class ParishEventController extends Controller
     {
         $user = $request->user();
 
-        return $user && ($user->isAdmin() || $user->isStaff() || $user->can('manage-events'));
+        return $user && ($user->isSuperAdmin() || $user->can('manage-events'));
     }
 
     public function index(Request $request): JsonResponse
@@ -25,6 +25,9 @@ class ParishEventController extends Controller
         $user = $request->user();
         if (! $user) {
             abort(401, 'Unauthenticated');
+        }
+        if (! $user->isSuperAdmin() && ! $user->can('view-events') && ! $user->can('manage-events')) {
+            abort(403, 'Unauthorized: Permission to view events is required.');
         }
 
         $isManager = $this->canManage($request);

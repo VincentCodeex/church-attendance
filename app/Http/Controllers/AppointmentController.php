@@ -31,7 +31,7 @@ class AppointmentController extends Controller
     {
         $user = $request->user();
 
-        return $user && ($user->isAdmin() || $user->isStaff() || $user->can('manage-appointments'));
+        return $user && ($user->isSuperAdmin() || $user->can('manage-appointments') || $user->can('approve-appointments'));
     }
 
     public function types(Request $request): JsonResponse
@@ -172,6 +172,15 @@ class AppointmentController extends Controller
         if (! $user) {
             abort(401, 'Unauthenticated');
         }
+        if (
+            ! $user->isSuperAdmin()
+            && ! $user->can('view-appointments')
+            && ! $user->can('request-appointments')
+            && ! $user->can('manage-appointments')
+            && ! $user->can('approve-appointments')
+        ) {
+            abort(403, 'Unauthorized: Permission to access appointments is required.');
+        }
 
         $isManager = $this->canManage($request);
         $query = Appointment::with(['appointmentType', 'parishioner', 'reviewer'])
@@ -220,6 +229,9 @@ class AppointmentController extends Controller
         $user = $request->user();
         if (! $user) {
             abort(401, 'Unauthenticated');
+        }
+        if (! $user->isSuperAdmin() && ! $user->can('request-appointments') && ! $user->can('manage-appointments')) {
+            abort(403, 'Unauthorized: Permission to request appointments is required.');
         }
 
         $validated = $request->validate([
