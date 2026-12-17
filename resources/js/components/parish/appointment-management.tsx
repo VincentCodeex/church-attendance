@@ -213,6 +213,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                 return 'bg-blue-50 text-blue-800 border-blue-200';
             case 'pending':
                 return 'bg-amber-50 text-amber-800 border-amber-200';
+            case 'under_review':
+                return 'bg-sky-50 text-sky-800 border-sky-200';
             case 'rescheduled':
                 return 'bg-indigo-50 text-indigo-800 border-indigo-200';
             case 'rejected':
@@ -272,8 +274,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
             )}
 
             {/* Status Counters */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {(['pending', 'approved', 'rescheduled', 'completed', 'rejected', 'cancelled'] as const).map((s) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {(['pending', 'under_review', 'approved', 'rescheduled', 'completed', 'rejected', 'cancelled'] as const).map((s) => (
                     <button
                         key={s}
                         type="button"
@@ -282,7 +284,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                             statusFilter === s ? 'ring-2 ring-[#15284b] border-[#15284b] bg-slate-50' : 'border-slate-200 bg-white hover:bg-slate-50'
                         }`}
                     >
-                        <div className="text-[10px] font-bold uppercase text-slate-400">{s}</div>
+                        <div className="text-[10px] font-bold uppercase text-slate-400">{s.replace('_', ' ')}</div>
                         <div className="text-xl font-black text-slate-900 mt-0.5">
                             {appointments.filter((a) => a.status === s).length}
                         </div>
@@ -337,7 +339,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                                             {a.reference_code}
                                         </span>
                                         <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${badgeColor(a.status)}`}>
-                                            {a.status}
+                                            {a.status.replace('_', ' ')}
                                         </span>
                                         <span className="font-bold text-sm text-slate-900 font-serif">{a.appointment_type_name}</span>
                                     </div>
@@ -369,7 +371,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                                             Review / Update
                                         </button>
                                     )}
-                                    {!canManage && ['pending', 'approved', 'rescheduled'].includes(a.status) && (
+                                    {!canManage && ['pending', 'under_review', 'approved', 'rescheduled'].includes(a.status) && (
                                         <button
                                             type="button"
                                             onClick={() => handleCancelOwn(a)}
@@ -551,6 +553,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                             <div>
                                 <label className="block font-bold text-slate-700 mb-1">Decision Status *</label>
                                 <select value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white font-bold">
+                                    <option value="under_review">Mark Under Review</option>
                                     <option value="approved">Approve &amp; Confirm</option>
                                     <option value="rescheduled">Reschedule / Suggest Alternative</option>
                                     <option value="completed">Mark Completed</option>

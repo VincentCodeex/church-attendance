@@ -77,6 +77,7 @@ import {
     apiDeleteMass,
     apiLogout,
     apiMarkNotificationRead,
+    apiMarkAllNotificationsRead,
     apiSaveSettings,
     apiVerifyMyEmailCode,
     apiResendMyVerificationEmail,
@@ -110,6 +111,7 @@ import { AnnouncementCenter } from '@/components/parish/announcement-center';
 import { AppointmentManagement } from '@/components/parish/appointment-management';
 import { ParishEvents } from '@/components/parish/parish-events';
 import { ParishAnalytics } from '@/components/parish/parish-analytics';
+import { NotificationCenter } from '@/components/parish/notification-center';
 
 export type PortalType =
     | 'dashboard'
@@ -123,6 +125,7 @@ export type PortalType =
     | 'events'
     | 'analytics'
     | 'reports'
+    | 'notifications'
     | 'roles'
     | 'permissions'
     | 'user-access'
@@ -557,6 +560,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             (activePortal === 'events' && canAccessEvents) ||
             (activePortal === 'analytics' && canAccessAnalytics) ||
             (activePortal === 'reports' && canAccessReports) ||
+            (activePortal === 'notifications' && canViewNotifications) ||
             (activePortal === 'roles' && canAccessRolesAndPermissions) ||
             (activePortal === 'permissions' && canAccessRolesAndPermissions) ||
             (activePortal === 'user-access' && canAccessUserControl) ||
@@ -631,7 +635,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     // Overall Punctuality KPI
     const totalAtt = state.attendances.length;
     const onTimeAtt = state.attendances.filter((a) => a.status === 'On-Time').length;
-    const punctualityScore = totalAtt > 0 ? Math.round((onTimeAtt / totalAtt) * 100) : 73;
+    const punctualityScore = totalAtt > 0 ? Math.round((onTimeAtt / totalAtt) * 100) : 0;
 
     // Personal Punctuality & Activity for Parishioner
     const myAttendances = linkedParishioner
@@ -735,6 +739,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
     // Handlers with direct MySQL integration
     const handleCheckIn = async (record: Omit<AttendanceRecord, 'id'>) => {
+        const previousAttendances = state.attendances;
         const tempId = `att-${Date.now()}`;
         const newRecord: AttendanceRecord = {
             ...record,
@@ -753,8 +758,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                 setState(res.state);
                 saveParishState(res.state);
             }
-        } catch (err) {
-            console.error('Check-in error', err);
+        } catch (err: any) {
+            setState((prev) => ({ ...prev, attendances: previousAttendances }));
+            alert(err?.message || 'Unable to record check-in.');
         }
     };
 
@@ -778,6 +784,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     };
 
     const handleUpdateMass = async (updatedMass: MassCelebration) => {
+        const previousMasses = state.masses;
         const updated = {
             ...state,
             masses: state.masses.map((m) => (m.id === updatedMass.id ? updatedMass : m)),
@@ -786,9 +793,32 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         saveParishState(updated);
 
         try {
-            await apiUpdateMassAssignments(updatedMass.id, updatedMass.slots);
-        } catch (err) {
-            console.error('Update mass error', err);
+            const res = await apiUpdateMassAssignments(updatedMass.id, updatedMass.slots, false);
+            if (res.conflict) {
+                const details = (res.conflicts || [])
+                    .map((c) => `• ${c.parishioner_name} is already assigned to "${c.conflicting_mass}" (${c.date} ${c.time})`)
+                    .join('\n');
+                const proceed = confirm(
+                    `Schedule Conflict Detected:\n${details || res.message}\n\nAssign anyway?`,
+                );
+                if (proceed) {
+                    const forced = await apiUpdateMassAssignments(updatedMass.id, updatedMass.slots, true);
+                    if (forced.state) {
+                        setState(forced.state);
+                        saveParishState(forced.state);
+                    }
+                } else {
+                    setState((prev) => ({ ...prev, masses: previousMasses }));
+                }
+                return;
+            }
+            if (res.state) {
+                setState(res.state);
+                saveParishState(res.state);
+            }
+        } catch (err: any) {
+            setState((prev) => ({ ...prev, masses: previousMasses }));
+            alert(err?.message || 'Unable to update Mass assignments.');
         }
     };
 
@@ -912,16 +942,36 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
     const handleAddParishioner = async (newMember: Parishioner) => {
         const res = await apiAddParishioner({
             name: newMember.name,
+            firstName: newMember.firstName,
+            middleName: newMember.middleName,
+            lastName: newMember.lastName,
+            nameExtension: newMember.nameExtension,
+            preferredName: newMember.preferredName,
             zone: newMember.zone,
             gkk: newMember.gkk,
             ministry: newMember.ministry || 'None',
             pin: newMember.pin,
             email: newMember.email,
             phone: newMember.phone,
+            alternativePhone: newMember.alternativePhone,
+            emergencyContactName: newMember.emergencyContactName,
+            emergencyContactPhone: newMember.emergencyContactPhone,
+            emergencyContactRelationship: newMember.emergencyContactRelationship,
             dateOfBirth: newMember.dateOfBirth || null,
             gender: newMember.gender,
+            nationality: newMember.nationality,
+            placeOfBirth: newMember.placeOfBirth,
+            occupation: newMember.occupation,
+            previousParish: newMember.previousParish,
+            houseNumber: newMember.houseNumber,
+            street: newMember.street,
+            purokSubdivision: newMember.purokSubdivision,
             address: newMember.address,
             barangay: newMember.barangay,
+            municipalityCity: newMember.municipalityCity,
+            province: newMember.province,
+            region: newMember.region,
+            zipCode: newMember.zipCode,
             civilStatus: newMember.civilStatus,
             membershipStatus: newMember.membershipStatus || 'Active',
             householdId: newMember.householdId ?? null,
@@ -1059,6 +1109,22 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
             await apiMarkNotificationRead(id);
         } catch (err) {
             console.error('Mark notification read error', err);
+        }
+    };
+
+    const handleMarkAllNotificationsRead = async () => {
+        const now = new Date().toISOString();
+        const updated = {
+            ...state,
+            notifications: (state.notifications || []).map((n) => (n.read_at ? n : { ...n, read_at: now })),
+        };
+        setState(updated);
+        saveParishState(updated);
+
+        try {
+            await apiMarkAllNotificationsRead();
+        } catch (err) {
+            console.error('Mark all notifications read error', err);
         }
     };
 
@@ -1240,13 +1306,27 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             )}
                                         </div>
 
-                                        <div className="p-2.5 bg-slate-50 border-t border-slate-100 text-center">
+                                        <div className="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                                            {unreadNotificationsCount > 0 ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleMarkAllNotificationsRead}
+                                                    className="text-[11px] font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                                >
+                                                    Mark all read
+                                                </button>
+                                            ) : (
+                                                <span />
+                                            )}
                                             <button
                                                 type="button"
-                                                onClick={() => setShowNotificationsDropdown(false)}
-                                                className="text-[11px] font-bold text-[#15284b] hover:underline"
+                                                onClick={() => {
+                                                    setShowNotificationsDropdown(false);
+                                                    handleSelectPortal('notifications');
+                                                }}
+                                                className="text-[11px] font-bold text-[#15284b] hover:underline cursor-pointer"
                                             >
-                                                Close Notifications
+                                                View All Notifications &rarr;
                                             </button>
                                         </div>
                                     </div>
@@ -2249,6 +2329,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 onDeleteAttendance={handleDeleteAttendance}
                                 onUpdateAttendance={handleUpdateAttendance}
                                 onExcuseAttendance={handleExcuseAttendance}
+                                onStateRefresh={(newState) => {
+                                    setState(newState);
+                                    saveParishState(newState);
+                                }}
                                 liturgicalSeason={currentSeason}
                                 isParishioner={isParishioner}
                                 linkedParishionerId={linkedParishioner?.id}
@@ -2353,6 +2437,16 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 parishioners={state.parishioners}
                                 attendances={state.attendances}
                                 canExportReports={canExportReports}
+                            />
+                        )}
+
+                        {/* NOTIFICATION CENTER */}
+                        {activePortal === 'notifications' && canViewNotifications && (
+                            <NotificationCenter
+                                notifications={state.notifications || []}
+                                onMarkRead={handleMarkNotificationRead}
+                                onMarkAllRead={handleMarkAllNotificationsRead}
+                                onRefresh={syncState}
                             />
                         )}
 

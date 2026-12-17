@@ -165,7 +165,13 @@ export const PARISH_ZONES_AND_GKKS: Record<ZoneType, string[]> = {
 export interface Parishioner {
     id: string;
     memberId: string; // e.g. "FAT-2026-001"
+    qrToken?: string | null; // Opaque non-PII QR attendance identifier
     name: string;
+    firstName?: string;
+    middleName?: string;
+    lastName?: string;
+    nameExtension?: string;
+    preferredName?: string;
     pin: string;
     zone: ZoneType;
     gkk: string;
@@ -173,16 +179,33 @@ export interface Parishioner {
     ministries?: string[];
     email: string;
     phone: string;
+    alternativePhone?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    emergencyContactRelationship?: string;
     avatarUrl?: string;
     dateOfBirth?: string | null;
+    age?: number | null;
     gender?: string;
     address?: string;
+    houseNumber?: string;
+    street?: string;
+    purokSubdivision?: string;
     barangay?: string;
+    municipalityCity?: string;
+    province?: string;
+    region?: string;
+    zipCode?: string;
     civilStatus?: string;
-    membershipStatus?: 'Active' | 'Inactive' | 'Transferred' | 'Deceased' | string;
+    nationality?: string;
+    placeOfBirth?: string;
+    occupation?: string;
+    previousParish?: string;
+    membershipStatus?: 'Active' | 'Inactive' | 'Transferred' | 'Deceased' | 'Merged' | string;
     householdId?: number | null;
     householdName?: string | null;
     householdRole?: string;
+    sacramentalRecordsCount?: number;
     privacyConsentAt?: string | null;
     isActive: boolean;
     joinDate: string;
@@ -193,6 +216,38 @@ export interface Parishioner {
     emailDeliveryError?: string | null;
     emailVerifiedAddress?: string | null;
     emailVerificationToken?: string | null;
+}
+
+export interface SacramentalRecordItem {
+    id: number;
+    parishioner_id: string;
+    sacrament_type: 'Baptism' | 'First Communion' | 'Confirmation' | 'Marriage';
+    sacrament_date?: string | null;
+    church_parish?: string | null;
+    certificate_number?: string | null;
+    has_document: boolean;
+    document_name?: string | null;
+    verification_status: 'pending' | 'verified' | 'rejected';
+    verified_by_name?: string | null;
+    verified_at?: string | null;
+    notes?: string | null;
+    created_at?: string | null;
+}
+
+export interface DuplicateParishionerMatch {
+    id: string;
+    memberId: string;
+    name: string;
+    dateOfBirth?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    zone?: string | null;
+    gkk?: string | null;
+    ministry?: string | null;
+    householdName?: string | null;
+    score: number;
+    confidence: 'high' | 'medium';
+    reasons: string[];
 }
 
 export interface HouseholdMemberSummary {
@@ -427,7 +482,7 @@ export interface AttendanceRecord {
     checkInTime: string; // e.g. "05:42 AM"
     date: string;
     status: 'On-Time' | 'Grace Period' | 'Late' | 'Excused' | 'Absent';
-    method: 'Kiosk PIN' | 'Admin Manual' | 'Parishioner Self-Report' | 'System Auto';
+    method: 'Kiosk PIN' | 'Admin Manual' | 'QR Scan' | 'Parishioner Self-Report' | 'System Auto';
     notes?: string;
 }
 
@@ -503,6 +558,7 @@ export interface ParishNotification {
     title: string;
     message: string;
     type: 'info' | 'warning' | 'success' | 'event';
+    category?: string;
     link?: string;
     isRead: boolean;
     read_at?: string | null;

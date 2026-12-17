@@ -34,9 +34,9 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
     const graceCount = attendances.filter((a) => a.status === 'Grace Period').length;
     const lateCount = attendances.filter((a) => a.status === 'Late').length;
 
-    const punctualityScore = totalAttendances > 0 ? Math.round((onTimeCount / totalAttendances) * 100) : 73;
-    const graceScore = totalAttendances > 0 ? Math.round((graceCount / totalAttendances) * 100) : 18;
-    const lateScore = totalAttendances > 0 ? Math.round((lateCount / totalAttendances) * 100) : 9;
+    const punctualityScore = totalAttendances > 0 ? Math.round((onTimeCount / totalAttendances) * 100) : 0;
+    const graceScore = totalAttendances > 0 ? Math.round((graceCount / totalAttendances) * 100) : 0;
+    const lateScore = totalAttendances > 0 ? Math.round((lateCount / totalAttendances) * 100) : 0;
 
     // Attendance by Zone (Zone 1 through Zone 5)
     const zones: string[] = [
@@ -197,7 +197,9 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                         <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                             Attendance by Celebration
                         </h4>
-                        <span className="text-xs text-slate-400">4 Celebrations</span>
+                        <span className="text-xs text-slate-400">
+                            {masses.length} {masses.length === 1 ? 'Celebration' : 'Celebrations'}
+                        </span>
                     </div>
 
                     <div className="space-y-3">
@@ -279,9 +281,10 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                 </div>
 
                 <p className="leading-relaxed">
-                    This pastoral compliance log confirms that for the <strong>24th Sunday in Ordinary Time</strong>,
-                    active liturgical ministries achieved a <strong>{punctualityScore}% on-time sanctuary readiness rate</strong>.
-                    All 7 liturgical ministries were fully coordinated across the four scheduled masses.
+                    This pastoral attendance summary records <strong>{totalAttendances} total check-ins</strong> across{' '}
+                    <strong>{masses.length} scheduled {masses.length === 1 ? 'Mass' : 'Masses'}</strong> and{' '}
+                    <strong>{parishioners.length} registered parishioners</strong>, with a{' '}
+                    <strong>{punctualityScore}% on-time attendance rate</strong> ({onTimeCount} on-time, {graceCount} grace period, {lateCount} late).
                 </p>
             </div>
         </div>

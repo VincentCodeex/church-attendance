@@ -15,8 +15,9 @@ export async function apiCheckIn(record: Omit<AttendanceRecord, 'id'>): Promise<
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(record),
     });
-    if (!res.ok) throw new Error('Check-in failed');
-    return res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.message || 'Check-in failed');
+    return json;
 }
 
 export async function apiDeleteAttendance(id: string): Promise<{ success: boolean; state: ParishState }> {
@@ -30,16 +31,36 @@ export async function apiDeleteAttendance(id: string): Promise<{ success: boolea
 
 export async function apiAddParishioner(data: {
     name: string;
+    firstName?: string;
+    middleName?: string;
+    lastName?: string;
+    nameExtension?: string;
+    preferredName?: string;
     zone: string;
     gkk: string;
     ministry?: string;
     pin?: string;
     email?: string;
     phone?: string;
+    alternativePhone?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    emergencyContactRelationship?: string;
     dateOfBirth?: string | null;
     gender?: string;
+    nationality?: string;
+    placeOfBirth?: string;
+    occupation?: string;
+    previousParish?: string;
+    houseNumber?: string;
+    street?: string;
+    purokSubdivision?: string;
     address?: string;
     barangay?: string;
+    municipalityCity?: string;
+    province?: string;
+    region?: string;
+    zipCode?: string;
     civilStatus?: string;
     membershipStatus?: string;
     householdId?: number | null;
@@ -142,14 +163,22 @@ export async function apiDeleteMass(massId: string): Promise<{ success: boolean;
     return res.json();
 }
 
-export async function apiUpdateMassAssignments(massId: string, slots: MassCelebration['slots']): Promise<{ success: boolean; state: ParishState }> {
+export async function apiUpdateMassAssignments(
+    massId: string,
+    slots: MassCelebration['slots'],
+    forceOverride = false,
+): Promise<{ success: boolean; state?: ParishState; conflict?: boolean; message?: string; conflicts?: Array<{ parishioner_name: string; conflicting_mass: string; date: string; time: string }> }> {
     const res = await fetch(`/api/parish/masses/${encodeURIComponent(massId)}/assignments`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ slots }),
+        body: JSON.stringify({ slots, force_override: forceOverride }),
     });
-    if (!res.ok) throw new Error('Update assignments failed');
-    return res.json();
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409) {
+        return { success: false, conflict: true, message: data.message, conflicts: data.conflicts };
+    }
+    if (!res.ok) throw new Error(data.message || 'Update assignments failed');
+    return data;
 }
 
 export async function apiSetActiveMass(massId: string): Promise<{ success: boolean; activeMassId: string; state: ParishState }> {
@@ -1031,6 +1060,121 @@ export async function apiGetParishAnalytics(): Promise<{ status: string } & impo
     const res = await fetch('/api/parish/analytics/summary', { headers: { Accept: 'application/json' } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to load parish analytics');
+    return data;
+}
+
+// --- Duplicate Detection, Safe Merge, Sacramental Records, QR Check-In & Notifications ---
+
+export async function apiCheckDuplicates(payload: Record<string, unknown>): Promise<{
+    success: boolean;
+    has_duplicates: boolean;
+    matches: import('@/types/parish').DuplicateParishionerMatch[];
+}> {
+    const res = await fetch('/api/parish/parishioners/check-duplicates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Duplicate check failed');
+    return data;
+}
+
+export async function apiMergeParishioners(primaryId: string, duplicateId: string): Promise<{
+    success: boolean;
+    message: string;
+    state: ParishState;
+}> {
+    const res = await fetch('/api/parish/parishioners/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ primary_id: primaryId, duplicate_id: duplicateId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to merge records');
+    return data;
+}
+
+export async function apiGetSacraments(parishionerId: string): Promise<{
+    success: boolean;
+    records: import('@/types/parish').SacramentalRecordItem[];
+}> {
+    const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(parishionerId)}/sacraments`, {
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load sacramental records');
+    return data;
+}
+
+export async function apiCreateSacrament(parishionerId: string, formData: FormData): Promise<{
+    success: boolean;
+    message: string;
+    record: import('@/types/parish').SacramentalRecordItem;
+}> {
+    const res = await fetch(`/api/parish/parishioners/${encodeURIComponent(parishionerId)}/sacraments`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to add sacramental record');
+    return data;
+}
+
+export async function apiVerifySacrament(
+    recordId: number,
+    status: 'pending' | 'verified' | 'rejected',
+    notes?: string
+): Promise<{ success: boolean; message: string; record: import('@/types/parish').SacramentalRecordItem }> {
+    const res = await fetch(`/api/parish/sacraments/${recordId}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ verification_status: status, notes }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to update verification status');
+    return data;
+}
+
+export async function apiDeleteSacrament(recordId: number): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`/api/parish/sacraments/${recordId}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to delete sacramental record');
+    return data;
+}
+
+export async function apiCheckInByQr(qrToken: string, massId?: string): Promise<{
+    success: boolean;
+    message: string;
+    record?: AttendanceRecord & { check_in_time?: string };
+    parishioner?: { id: string; name: string; memberId: string; ministry: string };
+    state?: ParishState;
+}> {
+    const res = await fetch('/api/parish/check-in/qr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ qr_token: qrToken, mass_id: massId || undefined }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'QR check-in failed');
+    return data;
+}
+
+export async function apiMarkAllNotificationsRead(): Promise<{
+    success: boolean;
+    message: string;
+    state: ParishState;
+}> {
+    const res = await fetch('/api/parish/notifications/read-all', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Failed to mark notifications read');
     return data;
 }
 

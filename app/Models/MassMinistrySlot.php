@@ -22,6 +22,11 @@ class MassMinistrySlot extends Model
         return $this->belongsTo(MassCelebration::class, 'mass_id');
     }
 
+    public function mass()
+    {
+        return $this->celebration();
+    }
+
     public function assignments()
     {
         return $this->hasMany(MassSlotAssignment::class, 'mass_ministry_slot_id');

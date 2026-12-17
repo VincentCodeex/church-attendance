@@ -9,6 +9,7 @@ use App\Http\Controllers\ParishAnalyticsController;
 use App\Http\Controllers\ParishController;
 use App\Http\Controllers\ParishEventController;
 use App\Http\Controllers\ParishionerVerificationController;
+use App\Http\Controllers\SacramentalRecordController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,6 +39,7 @@ Route::prefix('api/parish')->group(function () {
     Route::get('/state', [ParishController::class, 'apiState'])->name('api.parish.state');
     Route::get('/session-check', [ParishController::class, 'apiSessionCheck'])->name('api.parish.session-check');
     Route::post('/check-in', [ParishController::class, 'apiCheckIn'])->name('api.parish.checkin');
+    Route::post('/check-in/qr', [ParishController::class, 'apiCheckInByQr'])->name('api.parish.checkin.qr');
     Route::post('/verify-code', [ParishionerVerificationController::class, 'verifyCodeApi'])->name('api.parish.verify-code');
 });
 
@@ -106,9 +108,11 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::post('/attendance/report-absence', [ParishController::class, 'apiReportAbsence']);
         Route::post('/attendance/revoke-absence', [ParishController::class, 'apiRevokeAbsence']);
 
-        // Parishioners Roster CRUD & CSV Import/Export
+        // Parishioners Roster CRUD, Duplicate Detection, Merge & CSV Import/Export
         Route::get('/parishioners/export', [ParishController::class, 'apiExportParishionersCsv']);
         Route::post('/parishioners/import', [ParishController::class, 'apiImportParishionersCsv']);
+        Route::post('/parishioners/check-duplicates', [ParishController::class, 'apiCheckDuplicates']);
+        Route::post('/parishioners/merge', [ParishController::class, 'apiMergeParishioners']);
         Route::post('/parishioners', [ParishController::class, 'apiStoreParishioner']);
         Route::put('/parishioners/{id}', [ParishController::class, 'apiUpdateParishioner']);
         Route::delete('/parishioners/{id}', [ParishController::class, 'apiDeleteParishioner']);
@@ -118,6 +122,14 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::post('/parishioners/{id}/correct-email', [ParishionerVerificationController::class, 'correctEmail']);
         Route::get('/parishioners/{id}/verification-status', [ParishionerVerificationController::class, 'getVerificationStatus']);
         Route::post('/parishioners/{id}/verify-code', [ParishionerVerificationController::class, 'verifyCodeApi']);
+
+        // Sacramental Records (Baptism, First Communion, Confirmation, Marriage)
+        Route::get('/parishioners/{parishionerId}/sacraments', [SacramentalRecordController::class, 'index']);
+        Route::post('/parishioners/{parishionerId}/sacraments', [SacramentalRecordController::class, 'store']);
+        Route::match(['post', 'put'], '/sacraments/{id}', [SacramentalRecordController::class, 'update']);
+        Route::post('/sacraments/{id}/verify', [SacramentalRecordController::class, 'verify']);
+        Route::delete('/sacraments/{id}', [SacramentalRecordController::class, 'destroy']);
+        Route::get('/sacraments/{id}/document', [SacramentalRecordController::class, 'downloadDocument']);
 
         // Parishioner Self-Service In-Dashboard Email Verification & Profile Update
         Route::post('/my-email/verify-code', [ParishionerVerificationController::class, 'verifyOwnCode']);
@@ -203,6 +215,7 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         // Extended RBAC features (Activity Logs, Notifications, Settings)
         Route::get('/activity-logs', [ParishController::class, 'apiGetActivityLogs']);
         Route::get('/notifications', [ParishController::class, 'apiGetNotifications']);
+        Route::post('/notifications/read-all', [ParishController::class, 'apiMarkAllNotificationsRead']);
         Route::post('/notifications/{id}/read', [ParishController::class, 'apiMarkNotificationRead']);
         Route::post('/settings', [ParishController::class, 'apiSaveSettings']);
 

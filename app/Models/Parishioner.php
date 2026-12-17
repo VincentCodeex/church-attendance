@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ParishionerNameFormatter;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,7 +19,13 @@ class Parishioner extends Model
     protected $fillable = [
         'id',
         'member_id',
+        'qr_token',
         'name',
+        'first_name',
+        'middle_name',
+        'last_name',
+        'name_extension',
+        'preferred_name',
         'pin',
         'zone',
         'gkk',
@@ -32,17 +39,33 @@ class Parishioner extends Model
         'email_verified_address',
         'email_verification_token',
         'phone',
+        'alternative_phone',
+        'emergency_contact_name',
+        'emergency_contact_phone',
+        'emergency_contact_relationship',
         'avatar_url',
         'date_of_birth',
         'gender',
         'address',
+        'house_number',
+        'street',
+        'purok_subdivision',
         'barangay',
+        'municipality_city',
+        'province',
+        'region',
+        'zip_code',
         'civil_status',
+        'nationality',
+        'place_of_birth',
+        'occupation',
+        'previous_parish',
         'membership_status',
         'household_id',
         'household_role',
         'privacy_consent_at',
         'is_active',
+        'merged_into_id',
         'join_date',
     ];
 
@@ -96,6 +119,29 @@ class Parishioner extends Model
     public function appointments()
     {
         return $this->hasMany(Appointment::class, 'parishioner_id', 'id');
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model) {
+            if (empty($model->qr_token)) {
+                $token = ParishionerNameFormatter::generateQrToken();
+                while (self::where('qr_token', $token)->exists()) {
+                    $token = ParishionerNameFormatter::generateQrToken();
+                }
+                $model->qr_token = $token;
+            }
+        });
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->date_of_birth ? $this->date_of_birth->age : null;
+    }
+
+    public function sacramentalRecords()
+    {
+        return $this->hasMany(SacramentalRecord::class, 'parishioner_id', 'id')->orderBy('sacrament_date');
     }
 
     public function eventRegistrations()

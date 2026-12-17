@@ -16,6 +16,7 @@ import {
     X,
 } from 'lucide-react';
 import { playSanctuaryChime, isMassConcluded } from '@/lib/parish-store';
+import { apiCheckInByQr } from '@/lib/parish-api';
 import { AttendanceRecord, LiturgicalSeason, MassCelebration, Parishioner } from '@/types/parish';
 import { LiturgicalHeaderDecorations } from '@/components/parish/liturgical-decorations';
 
@@ -29,6 +30,7 @@ interface RealtimeKioskProps {
     onDeleteAttendance: (id: string) => void;
     onUpdateAttendance?: (id: string, updates: Partial<AttendanceRecord>) => void;
     onExcuseAttendance?: (parishionerId: string, massId: string, reason?: string) => void;
+    onStateRefresh?: (newState: any) => void;
     liturgicalSeason?: LiturgicalSeason;
     isParishioner?: boolean;
     linkedParishionerId?: string;
@@ -50,6 +52,7 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
     onDeleteAttendance,
     onUpdateAttendance,
     onExcuseAttendance,
+    onStateRefresh,
     liturgicalSeason,
     isParishioner = false,
     linkedParishionerId,
@@ -101,6 +104,15 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
     const handleCheckInMember = (member: Parishioner, method: AttendanceRecord['method'] = 'Kiosk PIN') => {
         if (!currentMass) {
             alert('Cannot record check-in: No active Mass celebration is scheduled or currently selected. Terminal is in Standby mode.');
+            return;
+        }
+
+        const alreadyCheckedIn = attendances.some(
+            (a) => a.parishionerId === member.id && a.massId === currentMass.id && !['Absent', 'Excused'].includes(a.status)
+        );
+        if (alreadyCheckedIn) {
+            alert(`${member.name} is already checked in for ${currentMass.name}.`);
+            setPinInput('');
             return;
         }
 
@@ -156,7 +168,7 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
         setPinInput('');
     };
 
-    const handlePinSubmit = (e?: React.FormEvent) => {
+    const handlePinSubmit = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!currentMass) {
             alert('Cannot record check-in: No active Mass celebration is scheduled. Terminal is currently in Standby mode.');
@@ -166,17 +178,52 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
         const query = pinInput.trim();
         if (!query) return;
 
+        // Secure opaque QR attendance token check-in (e.g. FATQR-...)
+        if (query.toUpperCase().startsWith('FATQR-')) {
+            try {
+                const res = await apiCheckInByQr(query, currentMass.id);
+                if (res.state && onStateRefresh) {
+                    onStateRefresh(res.state);
+                }
+                playSanctuaryChime();
+                if (res.record) {
+                    const matched = parishioners.find((p) => p.id === res.parishioner?.id);
+                    setLastCheckIn({
+                        id: String(res.record.id),
+                        parishionerId: res.parishioner?.id || matched?.id || '',
+                        parishionerName: res.parishioner?.name || matched?.name || 'Parishioner',
+                        memberId: res.parishioner?.memberId || matched?.memberId || '',
+                        zone: matched?.zone || 'Zone 1',
+                        gkk: matched?.gkk || '',
+                        ministry: (res.parishioner?.ministry || matched?.ministry || 'None') as any,
+                        massId: currentMass.id,
+                        massName: currentMass.name,
+                        checkInTime: res.record.check_in_time || res.record.checkInTime || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        date: res.record.date || new Date().toISOString().split('T')[0],
+                        status: (res.record.status || 'On-Time') as AttendanceRecord['status'],
+                        method: 'QR Scan',
+                    });
+                    setShowSuccessModal(true);
+                }
+                setPinInput('');
+            } catch (err: any) {
+                alert(err?.message || 'Unable to check in with this QR code.');
+            }
+            return;
+        }
+
         const found = parishioners.find(
             (p) =>
                 p.pin === query ||
                 p.memberId.toLowerCase() === query.toLowerCase() ||
+                (p.qrToken && p.qrToken.toLowerCase() === query.toLowerCase()) ||
                 p.name.toLowerCase().includes(query.toLowerCase())
         );
 
         if (found) {
             handleCheckInMember(found, 'Kiosk PIN');
         } else {
-            alert(`No parishioner found matching PIN or ID "${query}". Please check the ID or register the member.`);
+            alert(`No parishioner found matching PIN, ID, or QR code "${query}".`);
         }
     };
 
@@ -377,7 +424,7 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                                 <div className="flex items-center gap-2">
                                     <UserCheck className="size-5 text-[#15284b]" />
                                     <h3 className="font-bold text-slate-900 text-sm">
-                                        Sanctuary PIN Check-In
+                                        Sanctuary PIN &amp; QR Check-In
                                     </h3>
                                 </div>
                                 {currentMass ? (
@@ -410,7 +457,7 @@ export const RealtimeKiosk: React.FC<RealtimeKioskProps> = ({
                                         disabled={!currentMass}
                                         value={pinInput}
                                         onChange={(e) => setPinInput(e.target.value)}
-                                        placeholder={currentMass ? "Enter 4-digit PIN or Member ID..." : "Check-in paused (No active mass)"}
+                                        placeholder={currentMass ? "4-digit PIN, Member ID, or QR code..." : "Check-in paused (No active mass)"}
                                         style={{ color: '#000000', WebkitTextFillColor: '#000000', backgroundColor: currentMass ? '#ffffff' : '#f8fafc', opacity: 1 }}
                                         className={`flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono !text-black placeholder:!text-slate-500 focus:border-[#340299] focus:ring-2 focus:ring-[#340299]/20 transition-all font-medium ${
                                             !currentMass ? 'cursor-not-allowed bg-slate-100/80 opacity-70' : '!bg-white'

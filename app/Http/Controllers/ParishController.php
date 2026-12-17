@@ -15,8 +15,11 @@ use App\Models\Parishioner;
 use App\Models\ParishSetting;
 use App\Models\User;
 use App\Services\EmailDeliverabilityService;
+use App\Services\ParishionerDuplicateDetector;
 use App\Services\ParishionerVerificationService;
+use App\Services\ParishNotificationService;
 use App\Services\RoleSynchronizationService;
+use App\Support\ParishionerNameFormatter;
 use Carbon\Carbon;
 use Database\Seeders\ParishDatabaseSeeder;
 use Illuminate\Http\Request;
@@ -159,7 +162,10 @@ class ParishController extends Controller
             || $authUser->can('view-pastoral-reports')
             || $authUser->can('view reports');
 
-        $parishionerQuery = Parishioner::with(['household', 'ministries'])->orderByDesc('created_at');
+        $parishionerQuery = Parishioner::with(['household', 'ministries'])
+            ->withCount('sacramentalRecords')
+            ->whereNull('merged_into_id')
+            ->orderByDesc('created_at');
         if ($authUser && ! $canViewFullDirectory) {
             $parishionerQuery->where(function ($q) use ($authUser) {
                 if ($authUser->parishioner_id) {
@@ -175,7 +181,13 @@ class ParishController extends Controller
             return [
                 'id' => $p->id,
                 'memberId' => $p->member_id,
+                'qrToken' => $p->qr_token,
                 'name' => $p->name,
+                'firstName' => $p->first_name ?? '',
+                'middleName' => $p->middle_name ?? '',
+                'lastName' => $p->last_name ?? '',
+                'nameExtension' => $p->name_extension ?? '',
+                'preferredName' => $p->preferred_name ?? '',
                 'pin' => '',
                 'zone' => $p->zone,
                 'gkk' => $p->gkk ?? '',
@@ -183,16 +195,33 @@ class ParishController extends Controller
                 'ministries' => $p->ministries->pluck('name')->values()->all(),
                 'email' => $p->email ?? '',
                 'phone' => $p->phone ?? '',
+                'alternativePhone' => $p->alternative_phone ?? '',
+                'emergencyContactName' => $p->emergency_contact_name ?? '',
+                'emergencyContactPhone' => $p->emergency_contact_phone ?? '',
+                'emergencyContactRelationship' => $p->emergency_contact_relationship ?? '',
                 'avatarUrl' => $p->avatar_url,
                 'dateOfBirth' => $p->date_of_birth ? $p->date_of_birth->format('Y-m-d') : null,
+                'age' => $p->age,
                 'gender' => $p->gender ?? '',
                 'address' => $p->address ?? '',
+                'houseNumber' => $p->house_number ?? '',
+                'street' => $p->street ?? '',
+                'purokSubdivision' => $p->purok_subdivision ?? '',
                 'barangay' => $p->barangay ?? '',
+                'municipalityCity' => $p->municipality_city ?? '',
+                'province' => $p->province ?? '',
+                'region' => $p->region ?? '',
+                'zipCode' => $p->zip_code ?? '',
                 'civilStatus' => $p->civil_status ?? '',
+                'nationality' => $p->nationality ?? '',
+                'placeOfBirth' => $p->place_of_birth ?? '',
+                'occupation' => $p->occupation ?? '',
+                'previousParish' => $p->previous_parish ?? '',
                 'membershipStatus' => $p->membership_status ?? ($p->is_active ? 'Active' : 'Inactive'),
                 'householdId' => $p->household_id,
                 'householdName' => $p->household?->family_name,
                 'householdRole' => $p->household_role ?? '',
+                'sacramentalRecordsCount' => (int) ($p->sacramental_records_count ?? 0),
                 'privacyConsentAt' => $p->privacy_consent_at ? $p->privacy_consent_at->format('Y-m-d H:i:s') : null,
                 'isActive' => (bool) $p->is_active,
                 'joinDate' => $p->join_date ? $p->join_date->format('Y-m-d') : date('Y-m-d'),
@@ -390,12 +419,16 @@ class ParishController extends Controller
             }
 
             if ($authModel->can('view notifications') || $authModel->isAdmin() || $authModel->isStaff() || $authModel->isMemberPortalUser()) {
-                $notifQuery = Notification::latest()->take(30);
-                if (! $authModel->isAdmin() && ! $authModel->isStaff()) {
-                    $notifQuery->where(function ($q) use ($authModel) {
-                        $q->whereNull('user_id')->orWhere('user_id', $authModel->id);
-                    });
-                }
+                // Strictly isolate user notifications: each user only sees their own notifications or global broadcast announcements
+                $notifQuery = Notification::where(function ($q) use ($authModel) {
+                    $q->where('user_id', $authModel->id)
+                        ->orWhere(function ($bq) {
+                            $bq->whereNull('user_id')->whereIn('category', ['announcement', 'event', 'mass_schedule']);
+                        });
+                })
+                    ->latest()
+                    ->take(50);
+
                 $notifications = $notifQuery->get()->map(function ($n) {
                     return [
                         'id' => $n->id,
@@ -405,6 +438,8 @@ class ParishController extends Controller
                         'category' => $n->category ?? 'system',
                         'link' => $n->link,
                         'isRead' => (bool) $n->is_read,
+                        'read_at' => $n->is_read ? ($n->read_at?->toIso8601String() ?? $n->updated_at?->toIso8601String()) : null,
+                        'created_at' => $n->created_at?->toIso8601String(),
                         'timestamp' => $n->created_at ? $n->created_at->diffForHumans() : '',
                     ];
                 });
@@ -774,8 +809,24 @@ class ParishController extends Controller
             'checkInTime' => 'required|string',
             'date' => 'required|string',
             'status' => 'required|string',
-            'method' => 'required|string|in:Kiosk PIN,Admin Manual',
+            'method' => 'required|string|in:Kiosk PIN,Admin Manual,QR Scan',
         ]);
+
+        // Prevent duplicate check-in for the same person and Mass celebration
+        if (! empty($validated['massId'])) {
+            $alreadyCheckedIn = AttendanceRecord::where('parishioner_id', $validated['parishionerId'])
+                ->where('mass_id', $validated['massId'])
+                ->where('status', '!=', 'Absent')
+                ->exists();
+
+            if ($alreadyCheckedIn) {
+                return response()->json([
+                    'success' => false,
+                    'duplicate' => true,
+                    'message' => "{$validated['parishionerName']} is already checked in for {$validated['massName']}.",
+                ], 409);
+            }
+        }
 
         $id = 'att-'.time().'-'.rand(100, 999);
 
@@ -811,6 +862,119 @@ class ParishController extends Controller
                 'massName' => $record->mass_name,
                 'checkInTime' => $record->check_in_time,
                 'date' => $record->date ? $record->date->format('Y-m-d') : date('Y-m-d'),
+                'status' => $record->status,
+                'method' => $record->method,
+            ],
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
+     * API: Secure QR Token Attendance Check-In (Opaque non-PII token lookup + duplicate prevention)
+     */
+    public function apiCheckInByQr(Request $request)
+    {
+        if (Auth::check() && ! $this->checkUserPermission(['record-kiosk-attendance', 'record kiosk attendance', 'access-kiosk-checkin'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Your role does not have permission to record QR attendance.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'qr_token' => 'required|string|max:80',
+            'mass_id' => 'nullable|string|max:80',
+        ]);
+
+        $token = strtoupper(trim($validated['qr_token']));
+        $parishioner = Parishioner::where('qr_token', $token)
+            ->where('is_active', true)
+            ->whereNull('merged_into_id')
+            ->first();
+
+        if (! $parishioner) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or inactive QR pass identifier.',
+            ], 404);
+        }
+
+        $massId = $validated['mass_id'] ?? ParishSetting::get('active_mass_id', '');
+        $mass = $massId ? MassCelebration::find($massId) : MassCelebration::where('is_completed', false)->orderBy('date')->first();
+
+        if (! $mass || $mass->is_completed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No active Mass celebration is open for QR check-in.',
+            ], 422);
+        }
+
+        $existing = AttendanceRecord::where('parishioner_id', $parishioner->id)
+            ->where('mass_id', $mass->id)
+            ->where('status', '!=', 'Absent')
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'success' => false,
+                'duplicate' => true,
+                'message' => "{$parishioner->name} already checked in for {$mass->name} at {$existing->check_in_time}.",
+            ], 409);
+        }
+
+        $timezone = config('app.timezone', 'Asia/Manila');
+        $now = Carbon::now($timezone);
+        $graceMinutes = (int) ParishSetting::get('grace_period_minutes', 15);
+        $lateMinutes = (int) ParishSetting::get('late_threshold_minutes', 30);
+
+        $status = 'On-Time';
+        if ($mass->date && ! empty($mass->time)) {
+            try {
+                $massStart = Carbon::parse($mass->date->format('Y-m-d').' '.$mass->time, $timezone);
+                $diffMins = (int) floor($massStart->diffInMinutes($now, false));
+                if ($diffMins >= $lateMinutes) {
+                    $status = 'Late';
+                } elseif ($diffMins >= $graceMinutes) {
+                    $status = 'Grace Period';
+                }
+            } catch (\Throwable) {
+                $status = 'On-Time';
+            }
+        }
+
+        $record = AttendanceRecord::create([
+            'id' => 'att-qr-'.time().'-'.rand(100, 999),
+            'parishioner_id' => $parishioner->id,
+            'parishioner_name' => $parishioner->name,
+            'member_id' => $parishioner->member_id,
+            'zone' => $parishioner->zone,
+            'gkk' => $parishioner->gkk ?? '',
+            'ministry' => $parishioner->ministry ?: 'None',
+            'mass_id' => $mass->id,
+            'mass_name' => $mass->name,
+            'check_in_time' => $now->format('h:i A'),
+            'date' => $mass->date ? $mass->date->format('Y-m-d') : $now->toDateString(),
+            'status' => $status,
+            'method' => 'QR Scan',
+        ]);
+
+        ActivityLog::record('CHECK_IN_QR', 'Attendance', "QR Check-in recorded for {$record->parishioner_name} ({$record->member_id}) - {$record->status}");
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$parishioner->name} checked in ({$status}) via QR Pass.",
+            'record' => [
+                'id' => $record->id,
+                'parishionerId' => $record->parishioner_id,
+                'parishionerName' => $record->parishioner_name,
+                'memberId' => $record->member_id,
+                'zone' => $record->zone,
+                'gkk' => $record->gkk,
+                'ministry' => $record->ministry,
+                'massId' => $record->mass_id ?? '',
+                'massName' => $record->mass_name,
+                'checkInTime' => $record->check_in_time,
+                'date' => $record->date ? $record->date->format('Y-m-d') : $now->toDateString(),
                 'status' => $record->status,
                 'method' => $record->method,
             ],
@@ -1077,8 +1241,13 @@ class ParishController extends Controller
         }
 
         if ($request->has('phone')) {
-            $cleanedPhone = preg_replace('/[^\d]/', '', (string) $request->input('phone'));
-            $request->merge(['phone' => $cleanedPhone]);
+            $normalizedPhone = ParishionerNameFormatter::normalizePhilippinePhone((string) $request->input('phone'));
+            $request->merge(['phone' => $normalizedPhone ?? '']);
+        }
+        foreach (['alternativePhone', 'alternative_phone', 'emergencyContactPhone', 'emergency_contact_phone'] as $phoneField) {
+            if ($request->filled($phoneField)) {
+                $request->merge([$phoneField => ParishionerNameFormatter::normalizePhilippinePhone((string) $request->input($phoneField))]);
+            }
         }
         if ($request->has('pin')) {
             $cleanedPin = preg_replace('/[^\d]/', '', (string) $request->input('pin'));
@@ -1087,28 +1256,79 @@ class ParishController extends Controller
         if ($request->has('email')) {
             $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
         }
-        if ($request->has('name')) {
-            $request->merge(['name' => trim((string) $request->input('name'))]);
+
+        // Compose consistent display name from structured name fields when provided
+        $firstName = ParishionerNameFormatter::cleanPart($request->input('firstName', $request->input('first_name')));
+        $middleName = ParishionerNameFormatter::cleanOptionalPart($request->input('middleName', $request->input('middle_name')));
+        $lastName = ParishionerNameFormatter::cleanPart($request->input('lastName', $request->input('last_name')));
+        $rawExtension = $request->input('nameExtension', $request->input('name_extension'));
+        $customExtension = $request->input('customNameExtension', $request->input('custom_name_extension'));
+        $nameExtension = ParishionerNameFormatter::cleanExtension(
+            strtolower(trim((string) $rawExtension)) === 'other' ? $customExtension : $rawExtension
+        );
+        $preferredName = ParishionerNameFormatter::cleanOptionalPart($request->input('preferredName', $request->input('preferred_name')));
+
+        if ($firstName !== '' || $lastName !== '') {
+            $computedName = ParishionerNameFormatter::format($firstName, $middleName, $lastName, $nameExtension);
+            $request->merge(['name' => $computedName]);
+        } elseif ($request->has('name')) {
+            $request->merge(['name' => ParishionerNameFormatter::cleanPart((string) $request->input('name'))]);
         }
         if ($request->has('gkk')) {
             $request->merge(['gkk' => trim((string) $request->input('gkk'))]);
         }
 
+        $namePattern = "/^[\p{L}\s'\.\-]+$/u";
         $validated = $request->validate([
-            'name' => 'required|string|min:2|max:255',
+            'name' => ['required', 'string', 'min:2', 'max:255', "regex:{$namePattern}"],
+            'firstName' => ['nullable', 'string', 'min:1', 'max:120', "regex:{$namePattern}"],
+            'first_name' => ['nullable', 'string', 'min:1', 'max:120', "regex:{$namePattern}"],
+            'middleName' => ['nullable', 'string', 'max:120', "regex:{$namePattern}"],
+            'middle_name' => ['nullable', 'string', 'max:120', "regex:{$namePattern}"],
+            'lastName' => ['nullable', 'string', 'min:1', 'max:120', "regex:{$namePattern}"],
+            'last_name' => ['nullable', 'string', 'min:1', 'max:120', "regex:{$namePattern}"],
+            'nameExtension' => 'nullable|string|max:40',
+            'name_extension' => 'nullable|string|max:40',
+            'preferredName' => 'nullable|string|max:100',
+            'preferred_name' => 'nullable|string|max:100',
             'zone' => 'required|string',
             'gkk' => 'required|string',
             'ministry' => 'nullable|string|max:120',
             'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
             'email' => ['required', 'string', 'email:rfc,dns', 'max:255', 'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/i'],
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
-            'dateOfBirth' => 'nullable|date',
-            'date_of_birth' => 'nullable|date',
+            'alternativePhone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'alternative_phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'emergencyContactName' => 'nullable|string|max:160',
+            'emergency_contact_name' => 'nullable|string|max:160',
+            'emergencyContactPhone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'emergency_contact_phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'emergencyContactRelationship' => 'nullable|string|max:80',
+            'emergency_contact_relationship' => 'nullable|string|max:80',
+            'dateOfBirth' => 'nullable|date|before_or_equal:today',
+            'date_of_birth' => 'nullable|date|before_or_equal:today',
             'gender' => 'nullable|string|max:30',
             'address' => 'nullable|string|max:500',
+            'houseNumber' => 'nullable|string|max:80',
+            'house_number' => 'nullable|string|max:80',
+            'street' => 'nullable|string|max:160',
+            'purokSubdivision' => 'nullable|string|max:160',
+            'purok_subdivision' => 'nullable|string|max:160',
             'barangay' => 'nullable|string|max:120',
+            'municipalityCity' => 'nullable|string|max:120',
+            'municipality_city' => 'nullable|string|max:120',
+            'province' => 'nullable|string|max:120',
+            'region' => 'nullable|string|max:120',
+            'zipCode' => ['nullable', 'string', 'regex:/^\d{4}$/'],
+            'zip_code' => ['nullable', 'string', 'regex:/^\d{4}$/'],
             'civilStatus' => 'nullable|string|max:30',
             'civil_status' => 'nullable|string|max:30',
+            'nationality' => 'nullable|string|max:80',
+            'placeOfBirth' => 'nullable|string|max:160',
+            'place_of_birth' => 'nullable|string|max:160',
+            'occupation' => 'nullable|string|max:120',
+            'previousParish' => 'nullable|string|max:180',
+            'previous_parish' => 'nullable|string|max:180',
             'membershipStatus' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
             'membership_status' => 'nullable|string|in:Active,Inactive,Transferred,Deceased',
             'householdId' => 'nullable|integer|exists:households,id',
@@ -1118,6 +1338,7 @@ class ParishController extends Controller
             'privacyConsent' => 'nullable|boolean',
         ], [
             'name.required' => 'Full Name is required and cannot be blank.',
+            'name.regex' => 'Name may only contain letters, spaces, hyphens, apostrophes, and periods.',
             'zone.required' => 'Pastoral Zone is required and cannot be blank.',
             'gkk.required' => 'GKK Chapel Community is required and cannot be blank.',
             'pin.required' => '4-digit Kiosk PIN is required and cannot be blank.',
@@ -1126,7 +1347,11 @@ class ParishController extends Controller
             'email.email' => 'The email address format or domain is invalid.',
             'email.regex' => 'The email must be a valid @gmail.com address for parish account access.',
             'phone.required' => '11-digit mobile phone number is required and cannot be blank.',
-            'phone.regex' => 'The contact phone must be an 11-digit number starting with 09 (e.g. 09171234567).',
+            'phone.regex' => 'Enter a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).',
+            'zipCode.regex' => 'ZIP code must be 4 numeric digits.',
+            'zip_code.regex' => 'ZIP code must be 4 numeric digits.',
+            'dateOfBirth.before_or_equal' => 'Date of birth cannot be in the future.',
+            'date_of_birth.before_or_equal' => 'Date of birth cannot be in the future.',
         ]);
 
         // Deep deliverability validation (domain existence, DNS MX, disposable email check, duplicate check)
@@ -1173,21 +1398,54 @@ class ParishController extends Controller
         $householdId = $validated['householdId'] ?? $validated['household_id'] ?? null;
         $householdRole = $validated['householdRole'] ?? $validated['household_role'] ?? null;
 
+        $addressParts = [
+            'house_number' => $validated['houseNumber'] ?? $validated['house_number'] ?? null,
+            'street' => $validated['street'] ?? null,
+            'purok_subdivision' => $validated['purokSubdivision'] ?? $validated['purok_subdivision'] ?? null,
+            'barangay' => $validated['barangay'] ?? null,
+            'municipality_city' => $validated['municipalityCity'] ?? $validated['municipality_city'] ?? null,
+            'province' => $validated['province'] ?? null,
+            'region' => $validated['region'] ?? null,
+            'zip_code' => $validated['zipCode'] ?? $validated['zip_code'] ?? null,
+            'address' => $validated['address'] ?? null,
+        ];
+        $formattedAddress = ParishionerNameFormatter::formatAddress($addressParts);
+
         $parishioner = Parishioner::create([
             'id' => $id,
             'member_id' => $memberId,
             'name' => $validated['name'],
+            'first_name' => $firstName !== '' ? $firstName : null,
+            'middle_name' => $middleName !== '' ? $middleName : null,
+            'last_name' => $lastName !== '' ? $lastName : null,
+            'name_extension' => $nameExtension !== '' ? $nameExtension : null,
+            'preferred_name' => $preferredName !== '' ? $preferredName : null,
             'pin' => $pin,
             'zone' => $validated['zone'],
             'gkk' => $validated['gkk'],
             'ministry' => $assignedMinistry,
             'email' => $validated['email'],
             'phone' => $validated['phone'],
+            'alternative_phone' => $validated['alternativePhone'] ?? $validated['alternative_phone'] ?? null,
+            'emergency_contact_name' => $validated['emergencyContactName'] ?? $validated['emergency_contact_name'] ?? null,
+            'emergency_contact_phone' => $validated['emergencyContactPhone'] ?? $validated['emergency_contact_phone'] ?? null,
+            'emergency_contact_relationship' => $validated['emergencyContactRelationship'] ?? $validated['emergency_contact_relationship'] ?? null,
             'date_of_birth' => $dob,
             'gender' => $validated['gender'] ?? null,
-            'address' => $validated['address'] ?? null,
+            'address' => $formattedAddress,
+            'house_number' => $addressParts['house_number'],
+            'street' => $addressParts['street'],
+            'purok_subdivision' => $addressParts['purok_subdivision'],
             'barangay' => $validated['barangay'] ?? null,
+            'municipality_city' => $addressParts['municipality_city'],
+            'province' => $addressParts['province'],
+            'region' => $addressParts['region'],
+            'zip_code' => $addressParts['zip_code'],
             'civil_status' => $civilStatus,
+            'nationality' => $validated['nationality'] ?? null,
+            'place_of_birth' => $validated['placeOfBirth'] ?? $validated['place_of_birth'] ?? null,
+            'occupation' => $validated['occupation'] ?? null,
+            'previous_parish' => $validated['previousParish'] ?? $validated['previous_parish'] ?? null,
             'membership_status' => $membershipStatus,
             'household_id' => $householdId,
             'household_role' => $householdRole,
@@ -1240,6 +1498,18 @@ class ParishController extends Controller
             "Registered new parish member {$parishioner->name} ({$parishioner->member_id}) - Email verification: {$freshParishioner->email_verification_status}"
         );
 
+        // Notify Staff & Super Admin of new parishioner registration
+        app(ParishNotificationService::class)->notifyRoles(
+            roles: ['Super Admin', 'Staff'],
+            title: "New Parishioner Registered: {$parishioner->name}",
+            message: "{$parishioner->name} ({$parishioner->member_id}) registered under {$parishioner->zone} ({$parishioner->gkk}).",
+            category: 'parishioner',
+            type: 'info',
+            link: '/dashboard',
+            dedupePrefix: "par-new:{$parishioner->id}",
+            excludeUserId: Auth::id(),
+        );
+
         return response()->json([
             'success' => true,
             'verification_status' => $freshParishioner->email_verification_status,
@@ -1247,7 +1517,14 @@ class ParishController extends Controller
             'parishioner' => [
                 'id' => $freshParishioner->id,
                 'memberId' => $freshParishioner->member_id,
+                'qrToken' => $freshParishioner->qr_token,
                 'name' => $freshParishioner->name,
+                'firstName' => $freshParishioner->first_name ?? '',
+                'middleName' => $freshParishioner->middle_name ?? '',
+                'lastName' => $freshParishioner->last_name ?? '',
+                'nameExtension' => $freshParishioner->name_extension ?? '',
+                'preferredName' => $freshParishioner->preferred_name ?? '',
+                'age' => $freshParishioner->age,
                 'pin' => $freshParishioner->pin,
                 'zone' => $freshParishioner->zone,
                 'gkk' => $freshParishioner->gkk ?? '',
@@ -1313,22 +1590,102 @@ class ParishController extends Controller
             ? (trim((string) $request->input('ministry')) ?: 'None')
             : $parishioner->ministry;
 
+        $uFirst = $request->has('firstName') || $request->has('first_name')
+            ? ParishionerNameFormatter::cleanPart($request->input('firstName', $request->input('first_name')))
+            : ($parishioner->first_name ?? '');
+        $uMiddle = $request->has('middleName') || $request->has('middle_name')
+            ? ParishionerNameFormatter::cleanOptionalPart($request->input('middleName', $request->input('middle_name')))
+            : ($parishioner->middle_name ?? '');
+        $uLast = $request->has('lastName') || $request->has('last_name')
+            ? ParishionerNameFormatter::cleanPart($request->input('lastName', $request->input('last_name')))
+            : ($parishioner->last_name ?? '');
+        $uExtRaw = $request->has('nameExtension') || $request->has('name_extension')
+            ? $request->input('nameExtension', $request->input('name_extension'))
+            : $parishioner->name_extension;
+        $uExtCustom = $request->input('customNameExtension', $request->input('custom_name_extension'));
+        $uExt = ParishionerNameFormatter::cleanExtension(
+            strtolower(trim((string) $uExtRaw)) === 'other' ? $uExtCustom : $uExtRaw
+        );
+        $uPreferred = $request->has('preferredName') || $request->has('preferred_name')
+            ? ParishionerNameFormatter::cleanOptionalPart($request->input('preferredName', $request->input('preferred_name')))
+            : ($parishioner->preferred_name ?? '');
+
+        $computedDisplayName = ($uFirst !== '' && $uLast !== '')
+            ? ParishionerNameFormatter::format($uFirst, $uMiddle, $uLast, $uExt)
+            : ($request->filled('name') ? ParishionerNameFormatter::cleanPart((string) $request->input('name')) : $parishioner->name);
+
+        $normalizedPhone = $request->filled('phone')
+            ? (ParishionerNameFormatter::normalizePhilippinePhone((string) $request->input('phone')) ?? $parishioner->phone)
+            : $parishioner->phone;
+
+        $addressParts = [
+            'house_number' => $request->has('houseNumber') || $request->has('house_number')
+                ? ($request->input('houseNumber', $request->input('house_number')) ?: null)
+                : $parishioner->house_number,
+            'street' => $request->has('street') ? ($request->input('street') ?: null) : $parishioner->street,
+            'purok_subdivision' => $request->has('purokSubdivision') || $request->has('purok_subdivision')
+                ? ($request->input('purokSubdivision', $request->input('purok_subdivision')) ?: null)
+                : $parishioner->purok_subdivision,
+            'barangay' => $request->has('barangay') ? ($request->input('barangay') ?: null) : $parishioner->barangay,
+            'municipality_city' => $request->has('municipalityCity') || $request->has('municipality_city')
+                ? ($request->input('municipalityCity', $request->input('municipality_city')) ?: null)
+                : $parishioner->municipality_city,
+            'province' => $request->has('province') ? ($request->input('province') ?: null) : $parishioner->province,
+            'region' => $request->has('region') ? ($request->input('region') ?: null) : $parishioner->region,
+            'zip_code' => $request->has('zipCode') || $request->has('zip_code')
+                ? ($request->input('zipCode', $request->input('zip_code')) ?: null)
+                : $parishioner->zip_code,
+            'address' => $request->has('address') ? ($request->input('address') ?: null) : $parishioner->address,
+        ];
+
         $parishioner->update([
-            'name' => $request->filled('name') ? $request->input('name') : $parishioner->name,
+            'name' => $computedDisplayName,
+            'first_name' => $uFirst !== '' ? $uFirst : null,
+            'middle_name' => $uMiddle !== '' ? $uMiddle : null,
+            'last_name' => $uLast !== '' ? $uLast : null,
+            'name_extension' => $uExt !== '' ? $uExt : null,
+            'preferred_name' => $uPreferred !== '' ? $uPreferred : null,
             'zone' => $request->filled('zone') ? $request->input('zone') : $parishioner->zone,
             'gkk' => $request->filled('gkk') ? $request->input('gkk') : $parishioner->gkk,
             'ministry' => $newMinistry,
             'pin' => $request->filled('pin') ? $request->input('pin') : $parishioner->pin,
-            'phone' => $request->filled('phone') ? $request->input('phone') : $parishioner->phone,
+            'phone' => $normalizedPhone,
+            'alternative_phone' => $request->has('alternativePhone') || $request->has('alternative_phone')
+                ? ParishionerNameFormatter::normalizePhilippinePhone($request->input('alternativePhone', $request->input('alternative_phone')))
+                : $parishioner->alternative_phone,
+            'emergency_contact_name' => $request->has('emergencyContactName') || $request->has('emergency_contact_name')
+                ? ($request->input('emergencyContactName', $request->input('emergency_contact_name')) ?: null)
+                : $parishioner->emergency_contact_name,
+            'emergency_contact_phone' => $request->has('emergencyContactPhone') || $request->has('emergency_contact_phone')
+                ? ParishionerNameFormatter::normalizePhilippinePhone($request->input('emergencyContactPhone', $request->input('emergency_contact_phone')))
+                : $parishioner->emergency_contact_phone,
+            'emergency_contact_relationship' => $request->has('emergencyContactRelationship') || $request->has('emergency_contact_relationship')
+                ? ($request->input('emergencyContactRelationship', $request->input('emergency_contact_relationship')) ?: null)
+                : $parishioner->emergency_contact_relationship,
             'date_of_birth' => $request->has('dateOfBirth') || $request->has('date_of_birth')
                 ? ($request->input('dateOfBirth', $request->input('date_of_birth')) ?: null)
                 : $parishioner->date_of_birth,
             'gender' => $request->has('gender') ? ($request->input('gender') ?: null) : $parishioner->gender,
-            'address' => $request->has('address') ? ($request->input('address') ?: null) : $parishioner->address,
-            'barangay' => $request->has('barangay') ? ($request->input('barangay') ?: null) : $parishioner->barangay,
+            'address' => ParishionerNameFormatter::formatAddress($addressParts),
+            'house_number' => $addressParts['house_number'],
+            'street' => $addressParts['street'],
+            'purok_subdivision' => $addressParts['purok_subdivision'],
+            'barangay' => $addressParts['barangay'],
+            'municipality_city' => $addressParts['municipality_city'],
+            'province' => $addressParts['province'],
+            'region' => $addressParts['region'],
+            'zip_code' => $addressParts['zip_code'],
             'civil_status' => $request->has('civilStatus') || $request->has('civil_status')
                 ? ($request->input('civilStatus', $request->input('civil_status')) ?: null)
                 : $parishioner->civil_status,
+            'nationality' => $request->has('nationality') ? ($request->input('nationality') ?: null) : $parishioner->nationality,
+            'place_of_birth' => $request->has('placeOfBirth') || $request->has('place_of_birth')
+                ? ($request->input('placeOfBirth', $request->input('place_of_birth')) ?: null)
+                : $parishioner->place_of_birth,
+            'occupation' => $request->has('occupation') ? ($request->input('occupation') ?: null) : $parishioner->occupation,
+            'previous_parish' => $request->has('previousParish') || $request->has('previous_parish')
+                ? ($request->input('previousParish', $request->input('previous_parish')) ?: null)
+                : $parishioner->previous_parish,
             'membership_status' => $membershipStatus,
             'household_id' => $request->has('householdId') || $request->has('household_id')
                 ? ($request->input('householdId', $request->input('household_id')) ?: null)
@@ -1364,6 +1721,63 @@ class ParishController extends Controller
     }
 
     /**
+     * API: Intelligent Duplicate Parishioner Detection (Review before creating or editing)
+     */
+    public function apiCheckDuplicates(Request $request)
+    {
+        if (! $this->checkUserPermission(['create-parishioner', 'create members', 'edit-parishioner', 'edit members'])) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $matches = app(ParishionerDuplicateDetector::class)->findPotentialDuplicates(
+            $request->all(),
+            $request->input('excludeId')
+        );
+
+        return response()->json([
+            'success' => true,
+            'has_duplicates' => ! empty($matches),
+            'matches' => $matches,
+        ]);
+    }
+
+    /**
+     * API: Authorized Safe Merge of Duplicate Parishioner Records
+     */
+    public function apiMergeParishioners(Request $request)
+    {
+        if (! $this->checkUserPermission(['delete-parishioner', 'delete members', 'edit-parishioner', 'edit members'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Only authorized administrators/staff can merge parishioner records.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'primary_id' => 'required|string|exists:parishioners,id',
+            'duplicate_id' => 'required|string|exists:parishioners,id|different:primary_id',
+        ]);
+
+        $primary = Parishioner::findOrFail($validated['primary_id']);
+        $duplicate = Parishioner::findOrFail($validated['duplicate_id']);
+
+        if ($duplicate->merged_into_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This duplicate record has already been merged.',
+            ], 422);
+        }
+
+        app(ParishionerDuplicateDetector::class)->mergeRecords($primary, $duplicate, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'message' => "Merged {$duplicate->name} ({$duplicate->member_id}) into {$primary->name} ({$primary->member_id}) while preserving all historical records.",
+            'state' => $this->getParishState(),
+        ]);
+    }
+
+    /**
      * API: Parishioner Self-Service Update Own Permitted Personal Info (RA 10173 compliant)
      */
     public function apiUpdateOwnProfile(Request $request)
@@ -1382,22 +1796,70 @@ class ParishController extends Controller
             return response()->json(['success' => false, 'message' => 'No linked parishioner profile found.'], 404);
         }
 
+        foreach (['phone', 'alternativePhone', 'emergencyContactPhone'] as $phoneField) {
+            if ($request->filled($phoneField)) {
+                $request->merge([$phoneField => ParishionerNameFormatter::normalizePhilippinePhone((string) $request->input($phoneField))]);
+            }
+        }
+
         $validated = $request->validate([
+            'preferredName' => 'nullable|string|max:100',
             'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
-            'dateOfBirth' => 'nullable|date',
+            'alternativePhone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'emergencyContactName' => 'nullable|string|max:160',
+            'emergencyContactPhone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'emergencyContactRelationship' => 'nullable|string|max:80',
+            'dateOfBirth' => 'nullable|date|before_or_equal:today',
             'gender' => 'nullable|string|max:30',
+            'nationality' => 'nullable|string|max:80',
+            'placeOfBirth' => 'nullable|string|max:160',
+            'occupation' => 'nullable|string|max:120',
             'address' => 'nullable|string|max:500',
+            'houseNumber' => 'nullable|string|max:80',
+            'street' => 'nullable|string|max:160',
+            'purokSubdivision' => 'nullable|string|max:160',
             'barangay' => 'nullable|string|max:120',
+            'municipalityCity' => 'nullable|string|max:120',
+            'province' => 'nullable|string|max:120',
+            'region' => 'nullable|string|max:120',
+            'zipCode' => ['nullable', 'string', 'regex:/^\d{4}$/'],
             'civilStatus' => 'nullable|string|max:30',
             'privacyConsent' => 'nullable|boolean',
         ]);
 
+        $addrParts = [
+            'house_number' => array_key_exists('houseNumber', $validated) ? ($validated['houseNumber'] ?: null) : $parishioner->house_number,
+            'street' => array_key_exists('street', $validated) ? ($validated['street'] ?: null) : $parishioner->street,
+            'purok_subdivision' => array_key_exists('purokSubdivision', $validated) ? ($validated['purokSubdivision'] ?: null) : $parishioner->purok_subdivision,
+            'barangay' => array_key_exists('barangay', $validated) ? ($validated['barangay'] ?: null) : $parishioner->barangay,
+            'municipality_city' => array_key_exists('municipalityCity', $validated) ? ($validated['municipalityCity'] ?: null) : $parishioner->municipality_city,
+            'province' => array_key_exists('province', $validated) ? ($validated['province'] ?: null) : $parishioner->province,
+            'region' => array_key_exists('region', $validated) ? ($validated['region'] ?: null) : $parishioner->region,
+            'zip_code' => array_key_exists('zipCode', $validated) ? ($validated['zipCode'] ?: null) : $parishioner->zip_code,
+            'address' => array_key_exists('address', $validated) ? ($validated['address'] ?: null) : $parishioner->address,
+        ];
+
         $parishioner->update([
+            'preferred_name' => array_key_exists('preferredName', $validated) ? (ParishionerNameFormatter::cleanOptionalPart($validated['preferredName']) ?: null) : $parishioner->preferred_name,
             'phone' => ! empty($validated['phone']) ? $validated['phone'] : $parishioner->phone,
+            'alternative_phone' => array_key_exists('alternativePhone', $validated) ? ($validated['alternativePhone'] ?: null) : $parishioner->alternative_phone,
+            'emergency_contact_name' => array_key_exists('emergencyContactName', $validated) ? ($validated['emergencyContactName'] ?: null) : $parishioner->emergency_contact_name,
+            'emergency_contact_phone' => array_key_exists('emergencyContactPhone', $validated) ? ($validated['emergencyContactPhone'] ?: null) : $parishioner->emergency_contact_phone,
+            'emergency_contact_relationship' => array_key_exists('emergencyContactRelationship', $validated) ? ($validated['emergencyContactRelationship'] ?: null) : $parishioner->emergency_contact_relationship,
             'date_of_birth' => array_key_exists('dateOfBirth', $validated) ? ($validated['dateOfBirth'] ?: null) : $parishioner->date_of_birth,
             'gender' => array_key_exists('gender', $validated) ? ($validated['gender'] ?: null) : $parishioner->gender,
-            'address' => array_key_exists('address', $validated) ? ($validated['address'] ?: null) : $parishioner->address,
-            'barangay' => array_key_exists('barangay', $validated) ? ($validated['barangay'] ?: null) : $parishioner->barangay,
+            'nationality' => array_key_exists('nationality', $validated) ? ($validated['nationality'] ?: null) : $parishioner->nationality,
+            'place_of_birth' => array_key_exists('placeOfBirth', $validated) ? ($validated['placeOfBirth'] ?: null) : $parishioner->place_of_birth,
+            'occupation' => array_key_exists('occupation', $validated) ? ($validated['occupation'] ?: null) : $parishioner->occupation,
+            'address' => ParishionerNameFormatter::formatAddress($addrParts),
+            'house_number' => $addrParts['house_number'],
+            'street' => $addrParts['street'],
+            'purok_subdivision' => $addrParts['purok_subdivision'],
+            'barangay' => $addrParts['barangay'],
+            'municipality_city' => $addrParts['municipality_city'],
+            'province' => $addrParts['province'],
+            'region' => $addrParts['region'],
+            'zip_code' => $addrParts['zip_code'],
             'civil_status' => array_key_exists('civilStatus', $validated) ? ($validated['civilStatus'] ?: null) : $parishioner->civil_status,
             'privacy_consent_at' => ! empty($validated['privacyConsent']) ? ($parishioner->privacy_consent_at ?? now()) : $parishioner->privacy_consent_at,
         ]);
@@ -1892,6 +2354,52 @@ class ParishController extends Controller
             ], 403);
         }
         $slotsData = $request->input('slots', []);
+        $forceOverride = (bool) $request->input('force_override', false);
+
+        // Detect servant scheduling conflicts on the same date & time across other active Masses
+        $allIncomingMemberIds = collect($slotsData)
+            ->flatMap(fn ($s) => $s['assignedMemberIds'] ?? [])
+            ->unique()
+            ->values()
+            ->all();
+
+        if (! $forceOverride && ! empty($allIncomingMemberIds) && $mass->date && ! empty($mass->time)) {
+            $overlappingMassIds = MassCelebration::where('id', '!=', $mass->id)
+                ->where('is_completed', false)
+                ->whereDate('date', $mass->date->format('Y-m-d'))
+                ->where('time', $mass->time)
+                ->pluck('id')
+                ->all();
+
+            if (! empty($overlappingMassIds)) {
+                $conflictingAssignments = MassSlotAssignment::with(['slot.celebration', 'parishioner'])
+                    ->whereIn('parishioner_id', $allIncomingMemberIds)
+                    ->whereHas('slot', fn ($q) => $q->whereIn('mass_id', $overlappingMassIds))
+                    ->get();
+
+                if ($conflictingAssignments->isNotEmpty()) {
+                    $conflicts = $conflictingAssignments->map(fn ($ca) => [
+                        'parishionerId' => $ca->parishioner_id,
+                        'parishionerName' => $ca->parishioner?->name ?? $ca->parishioner_id,
+                        'parishioner_name' => $ca->parishioner?->name ?? $ca->parishioner_id,
+                        'conflictingMass' => $ca->slot?->celebration?->name ?? 'Another Mass',
+                        'conflicting_mass' => $ca->slot?->celebration?->name ?? 'Another Mass',
+                        'date' => $mass->date->format('Y-m-d'),
+                        'time' => $mass->time,
+                    ])->values()->all();
+
+                    return response()->json([
+                        'success' => false,
+                        'conflict' => true,
+                        'message' => 'Schedule conflict detected: one or more servants are already assigned to another Mass at the same date and time.',
+                        'conflicts' => $conflicts,
+                    ], 409);
+                }
+            }
+        }
+
+        // Capture previously assigned members so we notify ONLY newly assigned servants
+        $previousMemberIds = $mass->slots->flatMap(fn ($s) => $s->assignments->pluck('parishioner_id'))->unique()->all();
 
         foreach ($slotsData as $slotData) {
             $slot = MassMinistrySlot::where('mass_id', $mass->id)
@@ -1916,6 +2424,21 @@ class ParishController extends Controller
                     'parishioner_id' => $parishionerId,
                 ]);
             }
+        }
+
+        // Notify newly assigned Servants in-app
+        $newlyAssignedIds = array_values(array_diff($allIncomingMemberIds, $previousMemberIds));
+        if (! empty($newlyAssignedIds)) {
+            $assignedUsers = User::whereIn('parishioner_id', $newlyAssignedIds)->get();
+            app(ParishNotificationService::class)->notifyUsers(
+                users: $assignedUsers,
+                title: "New Duty Assignment: {$mass->name}",
+                message: "You have been assigned to serve at {$mass->name} on {$mass->date?->format('Y-m-d')} at {$mass->time}.",
+                category: 'duty_assignment',
+                type: 'info',
+                link: '/dashboard',
+                dedupePrefix: "duty:{$mass->id}",
+            );
         }
 
         ActivityLog::record('ASSIGN_MINISTRY_SLOTS', 'Ministry Slots', "Updated ministry slot assignments for '{$mass->name}'");
@@ -2954,30 +3477,81 @@ class ParishController extends Controller
     }
 
     /**
-     * API: Get Notifications (Permission: 'view notifications')
+     * API: Get Notifications (Strictly scoped to authenticated user)
      */
     public function apiGetNotifications()
     {
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+        }
         if (! $this->checkUserPermission(['view notifications', 'view-dashboard'])) {
             return response()->json(['success' => false, 'message' => 'Unauthorized: Permission to view notifications required.'], 403);
         }
 
-        $notifications = Notification::latest()->take(50)->get();
+        $notifications = Notification::where(function ($q) use ($user) {
+            $q->where('user_id', $user->id)
+                ->orWhere(function ($bq) {
+                    $bq->whereNull('user_id')->whereIn('category', ['announcement', 'event', 'mass_schedule']);
+                });
+        })
+            ->latest()
+            ->take(100)
+            ->get()
+            ->map(function (Notification $n) {
+                return [
+                    'id' => $n->id,
+                    'title' => $n->title,
+                    'message' => $n->message,
+                    'type' => $n->type,
+                    'category' => $n->category ?? 'system',
+                    'link' => $n->link,
+                    'isRead' => (bool) $n->is_read,
+                    'read_at' => $n->is_read ? ($n->read_at?->toIso8601String() ?? $n->updated_at?->toIso8601String()) : null,
+                    'created_at' => $n->created_at?->toIso8601String(),
+                    'timestamp' => $n->created_at ? $n->created_at->diffForHumans() : '',
+                ];
+            });
 
         return response()->json(['success' => true, 'notifications' => $notifications]);
     }
 
     /**
-     * API: Mark Notification as Read
+     * API: Mark Notification as Read (Owner-verified)
      */
     public function apiMarkNotificationRead($id)
     {
+        $user = Auth::user();
         $notif = Notification::find($id);
         if ($notif) {
-            $notif->update(['is_read' => true]);
+            if ($notif->user_id !== null && (! $user || (int) $notif->user_id !== (int) $user->id)) {
+                return response()->json(['success' => false, 'message' => "Unauthorized: Cannot modify another user's notification."], 403);
+            }
+            $notif->update(['is_read' => true, 'read_at' => now()]);
         }
 
         return response()->json(['success' => true, 'state' => $this->getParishState()]);
+    }
+
+    /**
+     * API: Mark All Notifications as Read for Authenticated User
+     */
+    public function apiMarkAllNotificationsRead()
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        Notification::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'All notifications marked as read.',
+            'state' => $this->getParishState(),
+        ]);
     }
 
     /**

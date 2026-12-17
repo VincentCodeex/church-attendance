@@ -327,15 +327,16 @@ class AppointmentController extends Controller
             ], 422);
         }
 
-        // Notify parish office in-app
-        app(ParishNotificationService::class)->notifyUser(
-            userId: null,
+        // Notify parish office Staff & Super Admin individually (never exposed to other parishioners)
+        app(ParishNotificationService::class)->notifyRoles(
+            roles: ['Super Admin', 'Staff'],
             title: "New Appointment Request: {$type->name}",
             message: "{$appointment->requester_name} requested {$type->name} on {$appointment->appointment_date?->format('Y-m-d')} at {$appointment->start_time} (Ref: {$appointment->reference_code}).",
             category: 'appointment',
             type: 'info',
             link: '/dashboard',
-            sendEmail: false,
+            dedupePrefix: "apt-new:{$appointment->id}",
+            excludeUserId: $user->id,
         );
 
         ActivityLog::record(
@@ -363,7 +364,7 @@ class AppointmentController extends Controller
         $appointment = Appointment::with('appointmentType')->findOrFail($id);
 
         $validated = $request->validate([
-            'status' => 'required|string|in:approved,rejected,rescheduled,completed,cancelled',
+            'status' => 'required|string|in:under_review,approved,rejected,rescheduled,completed,cancelled',
             'admin_notes' => 'nullable|string|max:1500',
             'suggested_date' => 'nullable|date_format:Y-m-d',
             'suggested_time' => 'nullable|string|max:10',
@@ -404,11 +405,12 @@ class AppointmentController extends Controller
         $appointment->suggested_date = $validated['suggested_date'] ?? $appointment->suggested_date;
         $appointment->suggested_time = $validated['suggested_time'] ?? $appointment->suggested_time;
         $appointment->reviewed_by = $request->user()->id;
+        $appointment->assigned_staff_id = $request->user()->id;
         $appointment->reviewed_at = Carbon::now('Asia/Manila');
         $appointment->save();
 
         // Notify the requesting parishioner (in-app + genuine email dispatch)
-        $statusLabel = ucfirst($newStatus);
+        $statusLabel = ucwords(str_replace('_', ' ', $newStatus));
         $notifResult = app(ParishNotificationService::class)->notifyUser(
             userId: $appointment->user_id,
             title: "Appointment {$statusLabel}: {$appointment->appointmentType?->name}",

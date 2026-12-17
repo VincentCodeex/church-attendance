@@ -8,6 +8,7 @@ class Appointment extends Model
 {
     public const STATUSES = [
         'pending',
+        'under_review',
         'approved',
         'rejected',
         'rescheduled',
@@ -34,6 +35,7 @@ class Appointment extends Model
         'suggested_time',
         'admin_notes',
         'reviewed_by',
+        'assigned_staff_id',
         'reviewed_at',
     ];
 
@@ -61,5 +63,10 @@ class Appointment extends Model
     public function reviewer()
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function assignedStaff()
+    {
+        return $this->belongsTo(User::class, 'assigned_staff_id');
     }
 }

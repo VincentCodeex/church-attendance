@@ -20,6 +20,7 @@ class Notification extends Model
         'channel',
         'delivery_status',
         'link',
+        'dedupe_key',
         'is_read',
         'read_at',
     ];

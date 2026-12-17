@@ -34,10 +34,30 @@ import {
     Eye,
     Home,
     Calendar,
+    QrCode,
+    GitMerge,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
-import { MinistryType, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
-import { apiResendVerification, apiCorrectEmail, apiGetVerificationStatus, apiVerifyCode, apiImportParishionersCsv } from '@/lib/parish-api';
+import { SacramentalRecordsPanel } from '@/components/parish/sacramental-records-panel';
+import { DuplicateParishionerMatch, MinistryType, PARISH_ZONES_AND_GKKS, Parishioner, ZoneType } from '@/types/parish';
+import {
+    apiResendVerification,
+    apiCorrectEmail,
+    apiGetVerificationStatus,
+    apiVerifyCode,
+    apiImportParishionersCsv,
+    apiCheckDuplicates,
+    apiMergeParishioners,
+} from '@/lib/parish-api';
+import {
+    DIGOS_BARANGAYS,
+    NAME_EXTENSION_OPTIONS,
+    PHILIPPINE_REGIONS,
+    calculateAge,
+    formatFullName,
+    isValidPhilippinePhone,
+    normalizePhilippinePhone,
+} from '@/lib/parish-format';
 
 interface MembersDatabaseProps {
     parishioners: Parishioner[];
@@ -129,38 +149,99 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     // Zones
     const zones: ZoneType[] = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5'];
 
-    // New Member Form State
-    const [newName, setNewName] = useState('');
+    // New Member Form State (Structured Name, Personal, Contact, Residential)
+    const [newFirstName, setNewFirstName] = useState('');
+    const [newMiddleName, setNewMiddleName] = useState('');
+    const [newLastName, setNewLastName] = useState('');
+    const [newNameExtension, setNewNameExtension] = useState('');
+    const [newCustomExtension, setNewCustomExtension] = useState('');
+    const [newPreferredName, setNewPreferredName] = useState('');
     const [newZone, setNewZone] = useState<ZoneType>('Zone 1');
     const [newGkk, setNewGkk] = useState<string>(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
     const [newMinistry, setNewMinistry] = useState<MinistryType>('None');
     const [newEmail, setNewEmail] = useState('');
     const [newPhone, setNewPhone] = useState('');
+    const [newAltPhone, setNewAltPhone] = useState('');
+    const [newEmergencyName, setNewEmergencyName] = useState('');
+    const [newEmergencyPhone, setNewEmergencyPhone] = useState('');
+    const [newEmergencyRel, setNewEmergencyRel] = useState('');
     const [newPin, setNewPin] = useState('');
     const [newDob, setNewDob] = useState('');
     const [newGender, setNewGender] = useState('');
     const [newCivilStatus, setNewCivilStatus] = useState('');
+    const [newNationality, setNewNationality] = useState('Filipino');
+    const [newPlaceOfBirth, setNewPlaceOfBirth] = useState('');
+    const [newOccupation, setNewOccupation] = useState('');
+    const [newPreviousParish, setNewPreviousParish] = useState('');
+    const [newHouseNumber, setNewHouseNumber] = useState('');
+    const [newStreet, setNewStreet] = useState('');
+    const [newPurokSubdivision, setNewPurokSubdivision] = useState('');
     const [newBarangay, setNewBarangay] = useState('');
+    const [newMunicipalityCity, setNewMunicipalityCity] = useState('Digos City');
+    const [newProvince, setNewProvince] = useState('Davao del Sur');
+    const [newRegion, setNewRegion] = useState('Region XI (Davao Region)');
+    const [newZipCode, setNewZipCode] = useState('8002');
     const [newAddress, setNewAddress] = useState('');
     const [newMembershipStatus, setNewMembershipStatus] = useState('Active');
     const [newPrivacyConsent, setNewPrivacyConsent] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
     const [isCreatingMember, setIsCreatingMember] = useState(false);
+    const [duplicateWarnings, setDuplicateWarnings] = useState<DuplicateParishionerMatch[]>([]);
+    const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
+
+    // Merge Duplicate State (authorized Staff / Super Admin)
+    const [showMergePanel, setShowMergePanel] = useState(false);
+    const [mergeSourceId, setMergeSourceId] = useState('');
+    const [isMerging, setIsMerging] = useState(false);
 
     // Edit Member Form State
     const [editName, setEditName] = useState('');
+    const [editFirstName, setEditFirstName] = useState('');
+    const [editMiddleName, setEditMiddleName] = useState('');
+    const [editLastName, setEditLastName] = useState('');
+    const [editNameExtension, setEditNameExtension] = useState('');
+    const [editCustomExtension, setEditCustomExtension] = useState('');
+    const [editPreferredName, setEditPreferredName] = useState('');
     const [editZone, setEditZone] = useState<ZoneType>('Zone 1');
     const [editGkk, setEditGkk] = useState('');
     const [editMinistry, setEditMinistry] = useState<MinistryType>('None');
     const [editEmail, setEditEmail] = useState('');
     const [editPhone, setEditPhone] = useState('');
+    const [editAltPhone, setEditAltPhone] = useState('');
+    const [editEmergencyName, setEditEmergencyName] = useState('');
+    const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
+    const [editEmergencyRel, setEditEmergencyRel] = useState('');
     const [editPin, setEditPin] = useState('');
     const [editDob, setEditDob] = useState('');
     const [editGender, setEditGender] = useState('');
     const [editCivilStatus, setEditCivilStatus] = useState('');
+    const [editNationality, setEditNationality] = useState('');
+    const [editPlaceOfBirth, setEditPlaceOfBirth] = useState('');
+    const [editOccupation, setEditOccupation] = useState('');
+    const [editPreviousParish, setEditPreviousParish] = useState('');
+    const [editHouseNumber, setEditHouseNumber] = useState('');
+    const [editStreet, setEditStreet] = useState('');
+    const [editPurokSubdivision, setEditPurokSubdivision] = useState('');
     const [editBarangay, setEditBarangay] = useState('');
+    const [editMunicipalityCity, setEditMunicipalityCity] = useState('');
+    const [editProvince, setEditProvince] = useState('');
+    const [editRegion, setEditRegion] = useState('');
+    const [editZipCode, setEditZipCode] = useState('');
     const [editAddress, setEditAddress] = useState('');
     const [editMembershipStatus, setEditMembershipStatus] = useState('Active');
+    const [editError, setEditError] = useState<string | null>(null);
+
+    const resolvedNewExtension = newNameExtension === 'Other' ? newCustomExtension.trim() : newNameExtension === 'None' ? '' : newNameExtension;
+    const computedNewDisplayName = formatFullName(
+        newFirstName,
+        newMiddleName,
+        newLastName,
+        newNameExtension,
+        newCustomExtension,
+    );
+    const resolvedEditExtension = editNameExtension === 'Other' ? editCustomExtension.trim() : editNameExtension === 'None' ? '' : editNameExtension;
+    const computedEditDisplayName =
+        formatFullName(editFirstName, editMiddleName, editLastName, editNameExtension, editCustomExtension) || editName;
 
     // Email Verification Handlers & State
     const [statusMember, setStatusMember] = useState<Parishioner | null>(null);
@@ -426,17 +507,39 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
     const handleOpenAddModal = () => {
         setFormError(null);
-        setNewName('');
+        setDuplicateWarnings([]);
+        setDuplicateAcknowledged(false);
+        setNewFirstName('');
+        setNewMiddleName('');
+        setNewLastName('');
+        setNewNameExtension('');
+        setNewCustomExtension('');
+        setNewPreferredName('');
         setNewPin('');
         setNewEmail('');
         setNewPhone('');
+        setNewAltPhone('');
+        setNewEmergencyName('');
+        setNewEmergencyPhone('');
+        setNewEmergencyRel('');
         setNewZone('Zone 1');
         setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
         setNewMinistry('None');
         setNewDob('');
         setNewGender('');
         setNewCivilStatus('');
+        setNewNationality('Filipino');
+        setNewPlaceOfBirth('');
+        setNewOccupation('');
+        setNewPreviousParish('');
+        setNewHouseNumber('');
+        setNewStreet('');
+        setNewPurokSubdivision('');
         setNewBarangay('');
+        setNewMunicipalityCity('Digos City');
+        setNewProvince('Davao del Sur');
+        setNewRegion('Region XI (Davao Region)');
+        setNewZipCode('8002');
         setNewAddress('');
         setNewMembershipStatus('Active');
         setNewPrivacyConsent(true);
@@ -445,17 +548,45 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
     const handleOpenEdit = (p: Parishioner) => {
         setEditingMember(p);
+        setEditError(null);
         setEditName(p.name);
+        setEditFirstName(p.firstName || '');
+        setEditMiddleName(p.middleName || '');
+        setEditLastName(p.lastName || '');
+        const knownExts: string[] = NAME_EXTENSION_OPTIONS.filter((v) => v !== 'None' && v !== 'Other');
+        if (p.nameExtension && !knownExts.includes(p.nameExtension)) {
+            setEditNameExtension('Other');
+            setEditCustomExtension(p.nameExtension);
+        } else {
+            setEditNameExtension(p.nameExtension || 'None');
+            setEditCustomExtension('');
+        }
+        setEditPreferredName(p.preferredName || '');
         setEditZone(p.zone);
         setEditGkk(p.gkk || PARISH_ZONES_AND_GKKS[p.zone]?.[0] || '');
         setEditMinistry(p.ministry || 'None');
         setEditEmail(p.email || '');
         setEditPhone(p.phone || '');
+        setEditAltPhone(p.alternativePhone || '');
+        setEditEmergencyName(p.emergencyContactName || '');
+        setEditEmergencyPhone(p.emergencyContactPhone || '');
+        setEditEmergencyRel(p.emergencyContactRelationship || '');
         setEditPin(p.pin || '');
         setEditDob(p.dateOfBirth || '');
         setEditGender(p.gender || '');
         setEditCivilStatus(p.civilStatus || '');
+        setEditNationality(p.nationality || '');
+        setEditPlaceOfBirth(p.placeOfBirth || '');
+        setEditOccupation(p.occupation || '');
+        setEditPreviousParish(p.previousParish || '');
+        setEditHouseNumber(p.houseNumber || '');
+        setEditStreet(p.street || '');
+        setEditPurokSubdivision(p.purokSubdivision || '');
         setEditBarangay(p.barangay || '');
+        setEditMunicipalityCity(p.municipalityCity || '');
+        setEditProvince(p.province || '');
+        setEditRegion(p.region || '');
+        setEditZipCode(p.zipCode || '');
         setEditAddress(p.address || '');
         setEditMembershipStatus(p.membershipStatus || 'Active');
     };
@@ -463,21 +594,58 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
     const handleSaveEdit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingMember) return;
+        setEditError(null);
+
+        const cleanPin = editPin.replace(/\D/g, '');
+        if (cleanPin && cleanPin.length !== 4) {
+            setEditError('Kiosk PIN must be exactly 4 numeric digits.');
+            return;
+        }
+        if (editPhone.trim() && !isValidPhilippinePhone(editPhone)) {
+            setEditError('Contact phone must be a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).');
+            return;
+        }
+        if (editZipCode.trim() && !/^\d{4}$/.test(editZipCode.trim())) {
+            setEditError('ZIP code must be 4 numeric digits (e.g. 8002).');
+            return;
+        }
+
+        const displayName = computedEditDisplayName || editName.trim();
         const emailChanged = editEmail.trim().toLowerCase() !== (editingMember.email || '').toLowerCase();
         const updated: Parishioner = {
             ...editingMember,
-            name: editName,
+            name: displayName,
+            firstName: editFirstName.trim() || undefined,
+            middleName: editMiddleName.trim() || undefined,
+            lastName: editLastName.trim() || undefined,
+            nameExtension: resolvedEditExtension || undefined,
+            preferredName: editPreferredName.trim() || undefined,
             zone: editZone,
             gkk: editGkk,
             ministry: editMinistry || 'None',
             email: editEmail.trim().toLowerCase(),
-            phone: editPhone,
-            pin: editPin,
+            phone: editPhone.trim() ? normalizePhilippinePhone(editPhone) : editPhone,
+            alternativePhone: editAltPhone.trim() ? normalizePhilippinePhone(editAltPhone) : undefined,
+            emergencyContactName: editEmergencyName.trim() || undefined,
+            emergencyContactPhone: editEmergencyPhone.trim() ? normalizePhilippinePhone(editEmergencyPhone) : undefined,
+            emergencyContactRelationship: editEmergencyRel.trim() || undefined,
+            pin: cleanPin || editPin,
             dateOfBirth: editDob || null,
             gender: editGender || undefined,
             civilStatus: editCivilStatus || undefined,
-            barangay: editBarangay || undefined,
-            address: editAddress || undefined,
+            nationality: editNationality.trim() || undefined,
+            placeOfBirth: editPlaceOfBirth.trim() || undefined,
+            occupation: editOccupation.trim() || undefined,
+            previousParish: editPreviousParish.trim() || undefined,
+            houseNumber: editHouseNumber.trim() || undefined,
+            street: editStreet.trim() || undefined,
+            purokSubdivision: editPurokSubdivision.trim() || undefined,
+            barangay: editBarangay.trim() || undefined,
+            municipalityCity: editMunicipalityCity.trim() || undefined,
+            province: editProvince.trim() || undefined,
+            region: editRegion.trim() || undefined,
+            zipCode: editZipCode.trim() || undefined,
+            address: editAddress.trim() || undefined,
             membershipStatus: editMembershipStatus || 'Active',
             ...(emailChanged
                 ? {
@@ -500,6 +668,32 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
         }
     };
 
+    const handleMergeRecord = async () => {
+        if (!viewingProfile || !mergeSourceId) return;
+        const source = parishioners.find((p) => p.id === mergeSourceId);
+        if (!source) return;
+        if (
+            !confirm(
+                `Merge "${source.name}" (${source.memberId}) into "${viewingProfile.name}" (${viewingProfile.memberId})?\n\nAll attendance history, ministries, appointments, events, and sacramental records will be preserved under ${viewingProfile.name}.`,
+            )
+        ) {
+            return;
+        }
+        setIsMerging(true);
+        try {
+            const res = await apiMergeParishioners(viewingProfile.id, mergeSourceId);
+            setShowMergePanel(false);
+            setMergeSourceId('');
+            setViewingProfile(null);
+            setBannerMessage({ type: 'success', text: res.message || 'Parishioner records merged.' });
+            if (onRefreshState) onRefreshState();
+        } catch (err: any) {
+            setBannerMessage({ type: 'error', text: err?.message || 'Unable to merge parishioner records.' });
+        } finally {
+            setIsMerging(false);
+        }
+    };
+
     const filtered = parishioners
         .filter((p) => (selectedZone === 'All' ? true : p.zone === selectedZone))
         .filter((p) => (selectedGkk === 'All' ? true : p.gkk === selectedGkk))
@@ -513,75 +707,127 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             if (statusFilter === 'Archived') return p.isActive === false;
             return true;
         })
-        .filter((p) =>
-            searchQuery
-                ? p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  p.memberId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  (p.gkk && p.gkk.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                  (p.barangay && p.barangay.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                  (p.householdName && p.householdName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                  p.phone.includes(searchQuery)
-                : true
-        );
+        .filter((p) => {
+            if (!searchQuery) return true;
+            const q = searchQuery.toLowerCase();
+            return (
+                p.name.toLowerCase().includes(q) ||
+                (p.firstName && p.firstName.toLowerCase().includes(q)) ||
+                (p.middleName && p.middleName.toLowerCase().includes(q)) ||
+                (p.lastName && p.lastName.toLowerCase().includes(q)) ||
+                (p.preferredName && p.preferredName.toLowerCase().includes(q)) ||
+                p.memberId.toLowerCase().includes(q) ||
+                (p.qrToken && p.qrToken.toLowerCase().includes(q)) ||
+                (p.email && p.email.toLowerCase().includes(q)) ||
+                (p.gkk && p.gkk.toLowerCase().includes(q)) ||
+                (p.barangay && p.barangay.toLowerCase().includes(q)) ||
+                (p.householdName && p.householdName.toLowerCase().includes(q)) ||
+                p.phone.includes(searchQuery)
+            );
+        });
 
-    const handleCreateMember = async (e: React.FormEvent) => {
+    const handleCreateMember = async (e: React.FormEvent, bypassDuplicateCheck = false) => {
         e.preventDefault();
         setFormError(null);
 
-        const trimmedName = newName.trim();
+        const fName = newFirstName.trim();
+        const mName = newMiddleName.trim();
+        const lName = newLastName.trim();
+        const ext = resolvedNewExtension;
+        const trimmedName = computedNewDisplayName;
         const trimmedGkk = (newGkk || '').trim();
         const cleanPin = newPin.replace(/\D/g, '');
-        const cleanPhone = newPhone.replace(/\D/g, '');
         const cleanEmail = newEmail.trim().toLowerCase();
 
-        // 1. No blank fields check
-        if (!trimmedName) {
-            setFormError('Full Name is required and cannot be blank.');
+        // 1. Structured Name validation
+        const nameRegex = /^[\p{L}\s'.-]+$/u;
+        if (!fName) {
+            setFormError('First Name is required.');
             return;
         }
-        if (!newZone) {
-            setFormError('Pastoral Zone is required and cannot be blank.');
+        if (!nameRegex.test(fName)) {
+            setFormError('First Name may only contain letters, spaces, hyphens, apostrophes, or periods.');
             return;
         }
-        if (!trimmedGkk) {
-            setFormError('GKK Chapel Community is required and cannot be blank.');
+        if (mName && !nameRegex.test(mName)) {
+            setFormError('Middle Name contains invalid characters.');
             return;
         }
-        // Ministry is OPTIONAL — defaults to 'None' for general parishioners
+        if (!lName) {
+            setFormError('Last Name is required.');
+            return;
+        }
+        if (!nameRegex.test(lName)) {
+            setFormError('Last Name may only contain letters, spaces, hyphens, apostrophes, or periods.');
+            return;
+        }
+        if (!newZone || !trimmedGkk) {
+            setFormError('Pastoral Zone and GKK Chapel Community are required.');
+            return;
+        }
 
-        // 2. 4-digit PIN check (always required, strictly 4 digits)
-        if (!cleanPin) {
-            setFormError('4-Digit Kiosk PIN is required and cannot be left blank.');
-            return;
-        }
+        // 2. 4-digit PIN check
         if (cleanPin.length !== 4) {
-            setFormError(`Kiosk PIN must be exactly 4 numeric digits (currently ${cleanPin.length} digits). Example: 1917.`);
+            setFormError(`4-Digit PIN must be exactly 4 numeric digits (currently ${cleanPin.length}).`);
             return;
         }
 
-        // 3. 11-digit phone number check (always required, strictly 11 digits starting with 09)
-        if (!cleanPhone) {
-            setFormError('11-digit mobile phone number is required and cannot be left blank.');
+        // 3. Philippine mobile phone validation (supports 09XXXXXXXXX and +639XXXXXXXXX)
+        if (!newPhone.trim() || !isValidPhilippinePhone(newPhone)) {
+            setFormError('Contact phone must be a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).');
             return;
         }
-        if (cleanPhone.length !== 11) {
-            setFormError(`Contact phone must be exactly 11 digits (currently ${cleanPhone.length} digits). Example: 09171234567.`);
+        const normalizedPhone = normalizePhilippinePhone(newPhone);
+
+        if (newAltPhone.trim() && !isValidPhilippinePhone(newAltPhone)) {
+            setFormError('Alternative phone must be a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).');
             return;
         }
-        if (!cleanPhone.startsWith('09')) {
-            setFormError('Phone number must start with 09 (Philippine 11-digit mobile standard, e.g. 09171234567).');
+        if (newEmergencyPhone.trim() && !isValidPhilippinePhone(newEmergencyPhone)) {
+            setFormError('Emergency contact phone must be a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).');
             return;
         }
 
-        // 4. Valid email address check
-        if (!cleanEmail) {
-            setFormError('Email address is required and cannot be left blank.');
-            return;
-        }
+        // 4. Email validation
         const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i;
-        if (!emailRegex.test(cleanEmail)) {
-            setFormError('Please enter a valid, complete email address (e.g. maria.santos@gmail.com).');
+        if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+            setFormError('Please enter a valid email address.');
             return;
+        }
+
+        // 5. Date of birth & ZIP validation
+        if (newDob && newDob > new Date().toISOString().split('T')[0]) {
+            setFormError('Date of Birth cannot be in the future.');
+            return;
+        }
+        if (newZipCode.trim() && !/^\d{4}$/.test(newZipCode.trim())) {
+            setFormError('ZIP code must be 4 numeric digits (e.g. 8002).');
+            return;
+        }
+
+        // 6. Intelligent Duplicate Parishioner Detection before creation
+        if (!bypassDuplicateCheck && !duplicateAcknowledged) {
+            setIsCreatingMember(true);
+            try {
+                const dupRes = await apiCheckDuplicates({
+                    first_name: fName,
+                    middle_name: mName || undefined,
+                    last_name: lName,
+                    name_extension: ext || undefined,
+                    date_of_birth: newDob || undefined,
+                    phone: normalizedPhone,
+                    email: cleanEmail,
+                });
+                if (dupRes.matches && dupRes.matches.length > 0) {
+                    setDuplicateWarnings(dupRes.matches);
+                    setIsCreatingMember(false);
+                    return;
+                }
+            } catch {
+                // Non-blocking fallback if duplicate endpoint fails transiently
+            } finally {
+                setIsCreatingMember(false);
+            }
         }
 
         const nextNum = parishioners.length + 1;
@@ -589,16 +835,36 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             id: `par-${Date.now()}`,
             memberId: `FAT-2026-${String(nextNum).padStart(3, '0')}`,
             name: trimmedName,
+            firstName: fName,
+            middleName: mName || undefined,
+            lastName: lName,
+            nameExtension: ext || undefined,
+            preferredName: newPreferredName.trim() || undefined,
             pin: cleanPin,
             zone: newZone,
             gkk: trimmedGkk,
             ministry: newMinistry || 'None',
             email: cleanEmail,
-            phone: cleanPhone,
+            phone: normalizedPhone,
+            alternativePhone: newAltPhone.trim() ? normalizePhilippinePhone(newAltPhone) : undefined,
+            emergencyContactName: newEmergencyName.trim() || undefined,
+            emergencyContactPhone: newEmergencyPhone.trim() ? normalizePhilippinePhone(newEmergencyPhone) : undefined,
+            emergencyContactRelationship: newEmergencyRel.trim() || undefined,
             dateOfBirth: newDob || null,
             gender: newGender || undefined,
             civilStatus: newCivilStatus || undefined,
+            nationality: newNationality.trim() || undefined,
+            placeOfBirth: newPlaceOfBirth.trim() || undefined,
+            occupation: newOccupation.trim() || undefined,
+            previousParish: newPreviousParish.trim() || undefined,
+            houseNumber: newHouseNumber.trim() || undefined,
+            street: newStreet.trim() || undefined,
+            purokSubdivision: newPurokSubdivision.trim() || undefined,
             barangay: newBarangay.trim() || undefined,
+            municipalityCity: newMunicipalityCity.trim() || undefined,
+            province: newProvince.trim() || undefined,
+            region: newRegion.trim() || undefined,
+            zipCode: newZipCode.trim() || undefined,
             address: newAddress.trim() || undefined,
             membershipStatus: newMembershipStatus || 'Active',
             privacyConsentAt: newPrivacyConsent ? new Date().toISOString() : null,
@@ -613,16 +879,34 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             const res = await onAddParishioner(newMember);
             setShowAddModal(false);
             setFormError(null);
-            setNewName('');
+            setDuplicateWarnings([]);
+            setDuplicateAcknowledged(false);
+            setNewFirstName('');
+            setNewMiddleName('');
+            setNewLastName('');
+            setNewNameExtension('');
+            setNewCustomExtension('');
+            setNewPreferredName('');
             setNewPin('');
             setNewEmail('');
             setNewPhone('');
+            setNewAltPhone('');
+            setNewEmergencyName('');
+            setNewEmergencyPhone('');
+            setNewEmergencyRel('');
             setNewZone('Zone 1');
             setNewGkk(PARISH_ZONES_AND_GKKS['Zone 1'][0]);
             setNewMinistry('None');
             setNewDob('');
             setNewGender('');
             setNewCivilStatus('');
+            setNewNationality('Filipino');
+            setNewPlaceOfBirth('');
+            setNewOccupation('');
+            setNewPreviousParish('');
+            setNewHouseNumber('');
+            setNewStreet('');
+            setNewPurokSubdivision('');
             setNewBarangay('');
             setNewAddress('');
             setNewMembershipStatus('Active');
@@ -1206,6 +1490,22 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     <p className="text-[9px] font-mono text-slate-400">
                                         Member ID: <strong className="text-white">{viewingIdCard.memberId}</strong>
                                     </p>
+                                    {viewingIdCard.qrToken && (
+                                        <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-white/10 border border-amber-400/30 px-2 py-1">
+                                            <QrCode className="size-3.5 text-amber-300 shrink-0" />
+                                            <span className="font-mono text-[9px] text-amber-100 truncate">
+                                                {viewingIdCard.qrToken}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => navigator.clipboard?.writeText(viewingIdCard.qrToken || '')}
+                                                className="ml-auto text-amber-300 hover:text-white cursor-pointer print:hidden"
+                                                title="Copy QR Attendance Code"
+                                            >
+                                                <Copy className="size-3" />
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -1254,15 +1554,76 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                         </div>
 
                         <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Full Name</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                                />
+                            {editError && (
+                                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-rose-800 font-semibold">
+                                    {editError}
+                                </div>
+                            )}
+
+                            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Name Information</span>
+                                    {computedEditDisplayName && (
+                                        <span className="text-[11px] font-semibold text-[#15284b]">{computedEditDisplayName}</span>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">First Name</label>
+                                        <input
+                                            type="text"
+                                            value={editFirstName}
+                                            onChange={(e) => setEditFirstName(e.target.value)}
+                                            placeholder="First name"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-semibold text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Middle Name (Optional)</label>
+                                        <input
+                                            type="text"
+                                            value={editMiddleName}
+                                            onChange={(e) => setEditMiddleName(e.target.value)}
+                                            placeholder="Optional"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Last Name</label>
+                                        <input
+                                            type="text"
+                                            value={editLastName}
+                                            onChange={(e) => setEditLastName(e.target.value)}
+                                            placeholder="Last name"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-semibold text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Extension / Preferred Name</label>
+                                        <div className="flex gap-2">
+                                            <select
+                                                value={editNameExtension}
+                                                onChange={(e) => setEditNameExtension(e.target.value)}
+                                                className="w-24 rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                            >
+                                                {NAME_EXTENSION_OPTIONS.map((opt) => (
+                                                    <option key={opt} value={opt === 'None' ? '' : opt}>{opt}</option>
+                                                ))}
+                                            </select>
+                                            <input
+                                                type="text"
+                                                value={editNameExtension === 'Other' ? editCustomExtension : editPreferredName}
+                                                onChange={(e) =>
+                                                    editNameExtension === 'Other'
+                                                        ? setEditCustomExtension(e.target.value)
+                                                        : setEditPreferredName(e.target.value)
+                                                }
+                                                placeholder={editNameExtension === 'Other' ? 'Custom suffix' : 'Nickname (optional)'}
+                                                className="flex-1 rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1373,7 +1734,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     <label className="block font-bold text-slate-700 mb-1">Barangay</label>
                                     <input
                                         type="text"
-                                        placeholder="e.g. Brgy. Tres de Mayo"
+                                        list="digos-barangays-list"
+                                        placeholder="Brgy. Tres de Mayo"
                                         value={editBarangay}
                                         onChange={(e) => setEditBarangay(e.target.value)}
                                         className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
@@ -1394,8 +1756,42 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                             </div>
 
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Municipality / City</label>
+                                    <input
+                                        type="text"
+                                        value={editMunicipalityCity}
+                                        onChange={(e) => setEditMunicipalityCity(e.target.value)}
+                                        placeholder="Digos City"
+                                        className="w-full rounded-xl border border-slate-300 p-2 text-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Province</label>
+                                    <input
+                                        type="text"
+                                        value={editProvince}
+                                        onChange={(e) => setEditProvince(e.target.value)}
+                                        placeholder="Davao del Sur"
+                                        className="w-full rounded-xl border border-slate-300 p-2 text-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">ZIP Code</label>
+                                    <input
+                                        type="text"
+                                        maxLength={4}
+                                        value={editZipCode}
+                                        onChange={(e) => setEditZipCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                        placeholder="8002"
+                                        className="w-full rounded-xl border border-slate-300 p-2 font-mono text-slate-900"
+                                    />
+                                </div>
+                            </div>
+
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Complete Address</label>
+                                <label className="block font-bold text-slate-700 mb-1">Street / Purok / House No.</label>
                                 <input
                                     type="text"
                                     placeholder="Purok / Street / House No."
@@ -1417,12 +1813,46 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
 
                                 <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                                    <label className="block font-bold text-slate-700 mb-1">Phone (09... or +639...)</label>
                                     <input
-                                        type="text"
+                                        type="tel"
                                         value={editPhone}
                                         onChange={(e) => setEditPhone(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 p-2.5 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                        placeholder="09171234567"
+                                        className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Emergency Contact</label>
+                                    <input
+                                        type="text"
+                                        value={editEmergencyName}
+                                        onChange={(e) => setEditEmergencyName(e.target.value)}
+                                        placeholder="Contact person"
+                                        className="w-full rounded-xl border border-slate-300 p-2 text-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Emergency Phone</label>
+                                    <input
+                                        type="tel"
+                                        value={editEmergencyPhone}
+                                        onChange={(e) => setEditEmergencyPhone(e.target.value)}
+                                        placeholder="09..."
+                                        className="w-full rounded-xl border border-slate-300 p-2 font-mono text-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Relationship</label>
+                                    <input
+                                        type="text"
+                                        value={editEmergencyRel}
+                                        onChange={(e) => setEditEmergencyRel(e.target.value)}
+                                        placeholder="Spouse / Parent"
+                                        className="w-full rounded-xl border border-slate-300 p-2 text-slate-900"
                                     />
                                 </div>
                             </div>
@@ -1510,29 +1940,164 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 flex items-start gap-2.5 animate-in fade-in">
                                 <AlertCircle className="size-4.5 text-rose-600 shrink-0 mt-0.5" />
                                 <div>
-                                    <div className="font-bold text-rose-900">Registration Incomplete</div>
+                                    <div className="font-bold text-rose-900">Validation Error</div>
                                     <div className="mt-0.5 font-medium">{formError}</div>
                                 </div>
                             </div>
                         )}
 
+                        {/* Intelligent Duplicate Parishioner Warning */}
+                        {duplicateWarnings.length > 0 && (
+                            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-2.5">
+                                <div className="flex items-start gap-2">
+                                    <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <div className="font-bold">Possible Duplicate Parishioner Detected</div>
+                                        <div className="text-[11px] text-amber-800">
+                                            Review matching records before registering a new profile.
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="space-y-1.5">
+                                    {duplicateWarnings.map((m) => (
+                                        <div key={m.id} className="rounded-xl bg-white border border-amber-200 px-3 py-2 flex items-center justify-between gap-2">
+                                            <div>
+                                                <div className="font-bold text-slate-900">
+                                                    {m.name} <span className="font-mono text-[10px] text-slate-500">({m.memberId})</span>
+                                                </div>
+                                                <div className="text-[10px] text-slate-600">
+                                                    {m.reasons.join(' • ')}
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const existing = parishioners.find((p) => p.id === m.id);
+                                                    if (existing) {
+                                                        setShowAddModal(false);
+                                                        setViewingProfile(existing);
+                                                    }
+                                                }}
+                                                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                                            >
+                                                View
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="flex justify-end gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDuplicateWarnings([])}
+                                        className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900 cursor-pointer"
+                                    >
+                                        Edit Details
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={(ev) => {
+                                            setDuplicateAcknowledged(true);
+                                            handleCreateMember(ev as unknown as React.FormEvent, true);
+                                        }}
+                                        className="rounded-lg bg-[#15284b] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                                    >
+                                        Different Person — Register Anyway
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
                         <form onSubmit={handleCreateMember} className="space-y-4 text-xs">
-                            {/* Full Name */}
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">
-                                    Full Name <span className="text-rose-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="Maria Teresa Santos"
-                                    value={newName}
-                                    onChange={(e) => {
-                                        setNewName(e.target.value);
-                                        if (formError) setFormError(null);
-                                    }}
-                                    className="w-full rounded-xl border border-slate-300 p-2.5 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                />
+                            {/* Structured Name Fields */}
+                            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                        Name Information
+                                    </span>
+                                    {computedNewDisplayName && (
+                                        <span className="text-[11px] font-bold text-[#15284b] truncate">
+                                            {computedNewDisplayName}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">
+                                            First Name <span className="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Juan"
+                                            value={newFirstName}
+                                            onChange={(e) => {
+                                                setNewFirstName(e.target.value);
+                                                setDuplicateWarnings([]);
+                                                setDuplicateAcknowledged(false);
+                                                if (formError) setFormError(null);
+                                            }}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Middle Name (Optional)</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Santos"
+                                            value={newMiddleName}
+                                            onChange={(e) => setNewMiddleName(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">
+                                            Last Name <span className="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Dela Cruz"
+                                            value={newLastName}
+                                            onChange={(e) => {
+                                                setNewLastName(e.target.value);
+                                                setDuplicateWarnings([]);
+                                                setDuplicateAcknowledged(false);
+                                                if (formError) setFormError(null);
+                                            }}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">Extension</label>
+                                            <select
+                                                value={newNameExtension}
+                                                onChange={(e) => setNewNameExtension(e.target.value)}
+                                                className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                            >
+                                                {NAME_EXTENSION_OPTIONS.map((opt) => (
+                                                    <option key={opt} value={opt === 'None' ? '' : opt}>{opt}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block font-bold text-slate-700 mb-1">
+                                                {newNameExtension === 'Other' ? 'Specify Suffix' : 'Nickname'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                placeholder={newNameExtension === 'Other' ? 'e.g. V' : 'Optional'}
+                                                value={newNameExtension === 'Other' ? newCustomExtension : newPreferredName}
+                                                onChange={(e) =>
+                                                    newNameExtension === 'Other'
+                                                        ? setNewCustomExtension(e.target.value)
+                                                        : setNewPreferredName(e.target.value)
+                                                }
+                                                className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Zone & GKK */}
@@ -1664,29 +2229,28 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                             Contact Phone <span className="text-rose-500">*</span>
                                         </label>
                                         <span className={`text-[10px] font-mono font-bold ${
-                                            newPhone.length === 11 && newPhone.startsWith('09')
+                                            isValidPhilippinePhone(newPhone)
                                                 ? 'text-emerald-600'
                                                 : newPhone.length > 0
                                                 ? 'text-amber-600'
                                                 : 'text-slate-400'
                                         }`}>
-                                            {newPhone.length}/11
+                                            {isValidPhilippinePhone(newPhone) ? 'Valid PH' : '09... / +639...'}
                                         </span>
                                     </div>
                                     <input
                                         type="tel"
-                                        inputMode="numeric"
-                                        maxLength={11}
+                                        maxLength={14}
                                         required
-                                        placeholder="09171234567"
+                                        placeholder="09171234567 or +639171234567"
                                         value={newPhone}
                                         onChange={(e) => {
-                                            const val = e.target.value.replace(/\D/g, '').slice(0, 11);
+                                            const val = e.target.value.replace(/[^\d+]/g, '').slice(0, 14);
                                             setNewPhone(val);
                                             if (formError) setFormError(null);
                                         }}
                                         className={`w-full rounded-xl border p-2.5 font-mono text-slate-900 focus:outline-hidden focus:ring-2 ${
-                                            newPhone.length === 11 && newPhone.startsWith('09')
+                                            isValidPhilippinePhone(newPhone)
                                                 ? 'border-emerald-500 focus:ring-emerald-500/20'
                                                 : 'border-slate-300 focus:ring-[#15284b]'
                                         }`}
@@ -1694,27 +2258,35 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 </div>
                             </div>
 
-                            {/* Extended Parishioner Profile (Module 1) */}
+                            {/* Extended Parishioner Profile (Personal, Emergency & Structured Address) */}
                             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
                                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                                     Personal &amp; Residential Profile (Optional)
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                     <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Date of Birth</label>
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="font-bold text-slate-700">Date of Birth</label>
+                                            {calculateAge(newDob) !== null && (
+                                                <span className="text-[10px] font-bold text-[#15284b]">
+                                                    Age: {calculateAge(newDob)}
+                                                </span>
+                                            )}
+                                        </div>
                                         <input
                                             type="date"
+                                            max={new Date().toISOString().split('T')[0]}
                                             value={newDob}
                                             onChange={(e) => setNewDob(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
                                         />
                                     </div>
                                     <div>
-                                        <label className="block font-bold text-slate-700 mb-1">Gender</label>
+                                        <label className="block font-bold text-slate-700 mb-1">Sex / Gender</label>
                                         <select
                                             value={newGender}
                                             onChange={(e) => setNewGender(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
                                         >
                                             <option value="">Select...</option>
                                             <option value="Male">Male</option>
@@ -1727,7 +2299,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         <select
                                             value={newCivilStatus}
                                             onChange={(e) => setNewCivilStatus(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
                                         >
                                             <option value="">Select...</option>
                                             <option value="Single">Single</option>
@@ -1737,15 +2309,175 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         </select>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Nationality</label>
+                                        <input
+                                            type="text"
+                                            value={newNationality}
+                                            onChange={(e) => setNewNationality(e.target.value)}
+                                            placeholder="Filipino"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Place of Birth</label>
+                                        <input
+                                            type="text"
+                                            value={newPlaceOfBirth}
+                                            onChange={(e) => setNewPlaceOfBirth(e.target.value)}
+                                            placeholder="Digos City"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Occupation</label>
+                                        <input
+                                            type="text"
+                                            value={newOccupation}
+                                            onChange={(e) => setNewOccupation(e.target.value)}
+                                            placeholder="Optional"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">House / Lot No.</label>
+                                        <input
+                                            type="text"
+                                            value={newHouseNumber}
+                                            onChange={(e) => setNewHouseNumber(e.target.value)}
+                                            placeholder="Lot 4 Blk 2"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Street</label>
+                                        <input
+                                            type="text"
+                                            value={newStreet}
+                                            onChange={(e) => setNewStreet(e.target.value)}
+                                            placeholder="Rizal Ave."
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Purok / Subdivision</label>
+                                        <input
+                                            type="text"
+                                            value={newPurokSubdivision}
+                                            onChange={(e) => setNewPurokSubdivision(e.target.value)}
+                                            placeholder="Purok 3"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                     <div>
                                         <label className="block font-bold text-slate-700 mb-1">Barangay</label>
                                         <input
                                             type="text"
-                                            placeholder="e.g. Brgy. Tres de Mayo"
+                                            list="digos-barangays-list"
+                                            placeholder="Tres de Mayo"
                                             value={newBarangay}
                                             onChange={(e) => setNewBarangay(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Municipality / City</label>
+                                        <input
+                                            type="text"
+                                            value={newMunicipalityCity}
+                                            onChange={(e) => setNewMunicipalityCity(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Province</label>
+                                        <input
+                                            type="text"
+                                            value={newProvince}
+                                            onChange={(e) => setNewProvince(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div className="sm:col-span-2">
+                                        <label className="block font-bold text-slate-700 mb-1">Region</label>
+                                        <select
+                                            value={newRegion}
+                                            onChange={(e) => setNewRegion(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        >
+                                            <option value="">Select Region...</option>
+                                            {PHILIPPINE_REGIONS.map((r) => (
+                                                <option key={r} value={r}>{r}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">ZIP Code</label>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            value={newZipCode}
+                                            onChange={(e) => setNewZipCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                            placeholder="8002"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-mono text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-200/70">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Emergency Contact</label>
+                                        <input
+                                            type="text"
+                                            value={newEmergencyName}
+                                            onChange={(e) => setNewEmergencyName(e.target.value)}
+                                            placeholder="Full name"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Emergency Phone</label>
+                                        <input
+                                            type="tel"
+                                            value={newEmergencyPhone}
+                                            onChange={(e) => setNewEmergencyPhone(e.target.value.replace(/[^\d+]/g, '').slice(0, 14))}
+                                            placeholder="09..."
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 font-mono text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Relationship</label>
+                                        <input
+                                            type="text"
+                                            value={newEmergencyRel}
+                                            onChange={(e) => setNewEmergencyRel(e.target.value)}
+                                            placeholder="Spouse / Parent"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Previous Parish (If transferee)</label>
+                                        <input
+                                            type="text"
+                                            value={newPreviousParish}
+                                            onChange={(e) => setNewPreviousParish(e.target.value)}
+                                            placeholder="Optional"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
                                         />
                                     </div>
                                     <div>
@@ -1753,7 +2485,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         <select
                                             value={newMembershipStatus}
                                             onChange={(e) => setNewMembershipStatus(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
+                                            className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900"
                                         >
                                             <option value="Active">Active</option>
                                             <option value="Inactive">Inactive</option>
@@ -1761,16 +2493,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                         </select>
                                     </div>
                                 </div>
-                                <div>
-                                    <label className="block font-bold text-slate-700 mb-1">Complete Residential Address</label>
-                                    <input
-                                        type="text"
-                                        placeholder="House No., Street, Purok, Digos City"
-                                        value={newAddress}
-                                        onChange={(e) => setNewAddress(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-300 bg-white p-2 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#15284b]"
-                                    />
-                                </div>
+
                                 <label className="flex items-start gap-2 pt-1 cursor-pointer text-[11px] text-slate-600">
                                     <input
                                         type="checkbox"
@@ -2078,25 +2801,37 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 </div>
             )}
 
-            {/* Full Parishioner Profile Modal (Module 1) */}
+            {/* Full Parishioner Profile Modal */}
             {viewingProfile && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                    <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-3">
                                 <div className="size-11 rounded-2xl bg-[#15284b] text-amber-300 flex items-center justify-center font-black text-base font-serif">
                                     {viewingProfile.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-slate-900 text-base font-serif">{viewingProfile.name}</h3>
+                                    <h3 className="font-bold text-slate-900 text-base font-serif">
+                                        {viewingProfile.name}
+                                        {viewingProfile.preferredName && (
+                                            <span className="ml-2 text-xs font-normal text-slate-500">
+                                                &ldquo;{viewingProfile.preferredName}&rdquo;
+                                            </span>
+                                        )}
+                                    </h3>
                                     <p className="text-xs text-slate-500 font-mono">
                                         {viewingProfile.memberId} &bull; {viewingProfile.membershipStatus || 'Active'}
+                                        {viewingProfile.qrToken ? ` • ${viewingProfile.qrToken}` : ''}
                                     </p>
                                 </div>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setViewingProfile(null)}
+                                onClick={() => {
+                                    setViewingProfile(null);
+                                    setShowMergePanel(false);
+                                    setMergeSourceId('');
+                                }}
                                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X className="size-4.5" />
@@ -2120,7 +2855,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                 <div className="text-[10px] font-bold uppercase text-slate-400">Date of Birth / Age</div>
                                 <div className="font-semibold text-slate-900 mt-0.5">
                                     {viewingProfile.dateOfBirth
-                                        ? `${viewingProfile.dateOfBirth} (${computeAge(viewingProfile.dateOfBirth) ?? '?'} yrs)`
+                                        ? `${viewingProfile.dateOfBirth} (${viewingProfile.age ?? computeAge(viewingProfile.dateOfBirth) ?? '?'} yrs)`
                                         : 'Not recorded'}
                                 </div>
                             </div>
@@ -2130,11 +2865,37 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                                     {viewingProfile.gender || 'Unspecified'} &bull; {viewingProfile.civilStatus || 'Unspecified'}
                                 </div>
                             </div>
+                            {(viewingProfile.nationality || viewingProfile.placeOfBirth || viewingProfile.occupation) && (
+                                <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
+                                    <div className="text-[10px] font-bold uppercase text-slate-400">Background</div>
+                                    <div className="font-semibold text-slate-900 mt-0.5">
+                                        {[
+                                            viewingProfile.nationality,
+                                            viewingProfile.placeOfBirth ? `Born in ${viewingProfile.placeOfBirth}` : null,
+                                            viewingProfile.occupation,
+                                            viewingProfile.previousParish ? `Prev: ${viewingProfile.previousParish}` : null,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' • ')}
+                                    </div>
+                                </div>
+                            )}
                             <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
-                                <div className="text-[10px] font-bold uppercase text-slate-400">Barangay &amp; Address</div>
+                                <div className="text-[10px] font-bold uppercase text-slate-400">Residential Address</div>
                                 <div className="font-semibold text-slate-900 mt-0.5">
-                                    {viewingProfile.barangay ? `Brgy. ${viewingProfile.barangay}` : 'Barangay not specified'}
-                                    {viewingProfile.address ? ` — ${viewingProfile.address}` : ''}
+                                    {viewingProfile.address ||
+                                        [
+                                            viewingProfile.houseNumber,
+                                            viewingProfile.street,
+                                            viewingProfile.purokSubdivision,
+                                            viewingProfile.barangay ? `Brgy. ${viewingProfile.barangay}` : null,
+                                            viewingProfile.municipalityCity,
+                                            viewingProfile.province,
+                                            viewingProfile.zipCode,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(', ') ||
+                                        'Not specified'}
                                 </div>
                             </div>
                             <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80">
@@ -2152,10 +2913,24 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
                                 <div className="text-[10px] font-bold uppercase text-slate-400">Contact &amp; Verification</div>
                                 <div className="font-semibold text-slate-900 mt-0.5 flex flex-wrap items-center justify-between gap-2">
-                                    <span>{viewingProfile.phone} &bull; {viewingProfile.email}</span>
+                                    <span>
+                                        {viewingProfile.phone}
+                                        {viewingProfile.alternativePhone ? ` / ${viewingProfile.alternativePhone}` : ''} &bull;{' '}
+                                        {viewingProfile.email}
+                                    </span>
                                     {renderVerificationBadge(viewingProfile)}
                                 </div>
                             </div>
+                            {(viewingProfile.emergencyContactName || viewingProfile.emergencyContactPhone) && (
+                                <div className="rounded-xl bg-slate-50 p-3 border border-slate-200/80 col-span-2">
+                                    <div className="text-[10px] font-bold uppercase text-slate-400">Emergency Contact</div>
+                                    <div className="font-semibold text-slate-900 mt-0.5">
+                                        {viewingProfile.emergencyContactName || 'Contact'}{' '}
+                                        {viewingProfile.emergencyContactRelationship ? `(${viewingProfile.emergencyContactRelationship})` : ''}
+                                        {viewingProfile.emergencyContactPhone ? ` • ${viewingProfile.emergencyContactPhone}` : ''}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {viewingProfile.ministries && viewingProfile.ministries.length > 0 && (
@@ -2171,16 +2946,68 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                             </div>
                         )}
 
+                        {/* Sacramental Records (Baptism, First Communion, Confirmation, Marriage) */}
+                        <SacramentalRecordsPanel parishionerId={viewingProfile.id} canManage={canEdit} />
+
+                        {/* Authorized Duplicate Record Merge */}
+                        {(isSuperAdmin || canDelete) && (
+                            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-bold text-slate-700 inline-flex items-center gap-1.5">
+                                        <GitMerge className="size-3.5 text-[#15284b]" />
+                                        Merge Duplicate Record
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMergePanel((prev) => !prev)}
+                                        className="text-[11px] font-bold text-[#15284b] hover:underline cursor-pointer"
+                                    >
+                                        {showMergePanel ? 'Hide' : 'Select Duplicate'}
+                                    </button>
+                                </div>
+                                {showMergePanel && (
+                                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                                        <select
+                                            value={mergeSourceId}
+                                            onChange={(e) => setMergeSourceId(e.target.value)}
+                                            className="flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                        >
+                                            <option value="">Choose duplicate record to merge into this profile...</option>
+                                            {parishioners
+                                                .filter((p) => p.id !== viewingProfile.id && p.isActive !== false)
+                                                .map((p) => (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.name} ({p.memberId}) — {p.email}
+                                                    </option>
+                                                ))}
+                                        </select>
+                                        <button
+                                            type="button"
+                                            disabled={!mergeSourceId || isMerging}
+                                            onClick={handleMergeRecord}
+                                            className="rounded-xl bg-amber-600 hover:bg-amber-700 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer shrink-0"
+                                        >
+                                            {isMerging ? 'Merging...' : 'Merge & Archive Duplicate'}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-[11px] text-slate-500">
                             <span>
-                                RA 10173 Privacy Consent:{' '}
+                                RA 10173 Consent:{' '}
                                 <strong className="text-slate-700">
                                     {viewingProfile.privacyConsentAt ? `Recorded (${new Date(viewingProfile.privacyConsentAt).toLocaleDateString()})` : 'Pending'}
                                 </strong>
                             </span>
                             <button
                                 type="button"
-                                onClick={() => setViewingProfile(null)}
+                                onClick={() => {
+                                    setViewingProfile(null);
+                                    setShowMergePanel(false);
+                                    setMergeSourceId('');
+                                }}
                                 className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
                             >
                                 Close
@@ -2189,6 +3016,12 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                     </div>
                 </div>
             )}
+
+            <datalist id="digos-barangays-list">
+                {DIGOS_BARANGAYS.map((b) => (
+                    <option key={b} value={b} />
+                ))}
+            </datalist>
 
             {/* Import Parishioners CSV Modal */}
             {showImportModal && (
