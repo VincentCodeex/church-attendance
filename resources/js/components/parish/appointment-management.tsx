@@ -299,9 +299,9 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                     <button
                         type="button"
                         onClick={() => setShowBookModal(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl btn-parish-primary px-4 py-2 text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2 text-xs font-bold text-white shadow-sm cursor-pointer"
                     >
-                        <Plus className="size-4 text-amber-300" />
+                        <Plus className="size-4" />
                         <span>Request Appointment</span>
                     </button>
                 </div>
@@ -330,8 +330,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
                         key={s}
                         type="button"
                         onClick={() => setStatusFilter(statusFilter === s ? 'All' : s)}
-                        className={`rounded-2xl p-3 text-left transition cursor-pointer glass-card glass-card-hover ${
-                            statusFilter === s ? 'ring-2 ring-[#15284b]' : ''
+                        className={`rounded-2xl border p-3 text-left transition cursor-pointer ${
+                            statusFilter === s ? 'ring-2 ring-[#15284b] border-[#15284b] bg-slate-50' : 'border-slate-200 bg-white hover:bg-slate-50'
                         }`}
                     >
                         <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{s.replace('_', ' ')}</div>
@@ -376,13 +376,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
 
             {/* Appointments List */}
             {loading ? (
-                <div className="space-y-3">
-                    {[1, 2].map((s) => (
-                        <div key={s} className="rounded-2xl glass-card p-5 space-y-3">
-                            <div className="h-4 w-40 rounded-lg parish-skeleton" />
-                            <div className="h-12 w-full rounded-xl parish-skeleton" />
-                        </div>
-                    ))}
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+                    Loading appointments...
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-2">
@@ -392,7 +387,7 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
             ) : (
                 <div className="space-y-3">
                     {filtered.map((a) => (
-                        <div key={a.id} className="rounded-2xl glass-card glass-card-hover p-4 sm:p-5 space-y-3">
+                        <div key={a.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                                 <div className="space-y-1.5 min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -508,8 +503,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
 
             {/* Request Appointment Modal */}
             {showBookModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
-                    <div className="w-full max-w-lg rounded-3xl glass-modal p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">Request Parish Appointment</h3>
                             <button onClick={() => setShowBookModal(false)} className="cursor-pointer p-1"><X className="size-5 text-slate-400" /></button>
@@ -656,8 +651,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
 
             {/* Assign Personnel / Parish Priest Modal */}
             {assignTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
-                    <div className="w-full max-w-md rounded-3xl glass-modal p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">
                                 Assign Personnel &bull; {assignTarget.reference_code}
@@ -718,8 +713,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
 
             {/* Review & Decision Modal */}
             {reviewTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
-                    <div className="w-full max-w-md rounded-3xl glass-modal p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">
                                 Review {reviewTarget.reference_code}
@@ -792,8 +787,8 @@ export const AppointmentManagement: React.FC<AppointmentManagementProps> = ({
 
             {/* Admin Daily Limits & Block Dates Modal */}
             {showSettingsModal && canManage && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
-                    <div className="w-full max-w-lg rounded-3xl glass-modal p-5 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-5 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">Daily Limits &amp; Blocked Schedules</h3>
                             <button onClick={() => setShowSettingsModal(false)} className="cursor-pointer p-1"><X className="size-5 text-slate-400" /></button>

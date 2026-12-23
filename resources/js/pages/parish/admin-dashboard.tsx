@@ -112,7 +112,6 @@ import { AppointmentManagement } from '@/components/parish/appointment-managemen
 import { ParishEvents } from '@/components/parish/parish-events';
 import { ParishAnalytics } from '@/components/parish/parish-analytics';
 import { NotificationCenter } from '@/components/parish/notification-center';
-import { AnimatedCounter } from '@/components/parish/animated-counter';
 
 export type PortalType =
     | 'dashboard'
@@ -1216,14 +1215,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         <>
             <Head title="Parish Leadership Command Center • Our Lady of Fatima Parish" />
 
-            <div className="flex h-screen w-full flex-col parish-ambient-bg antialiased font-sans text-slate-800 overflow-hidden relative">
+            <div className="flex h-screen w-full flex-col bg-slate-100 antialiased font-sans text-slate-800 overflow-hidden relative">
                 {/* Liturgical Seasonal Atmosphere (Christmas Stars/Snow, Holy Week Palms, Easter Lilies, etc.) */}
                 <LiturgicalAtmosphere season={currentSeason} />
 
                 {/* =========================================================================
-                    TOP HEADER: Glassmorphic Marian Navy with Liturgical Accents
+                    TOP HEADER: Marian Navy (#15284b) with Liturgical Accents & Seasonal Garland
                    ========================================================================= */}
-                <header className="h-16 glass-nav text-white flex items-center justify-between px-3 sm:px-6 shadow-md z-30 shrink-0 relative">
+                <header className="h-16 bg-[#15284b] text-white flex items-center justify-between px-3 sm:px-6 shadow-md z-30 border-b border-white/10 shrink-0 relative">
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                         <button
                             type="button"
@@ -1279,9 +1278,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     )}
                                 </button>
 
-                                {/* Notifications Dropdown (Frosted Glass, Mobile full-width safe) */}
+                                {/* Notifications Dropdown (Mobile full-width safe, Desktop right-aligned) */}
                                 {showNotificationsDropdown && (
-                                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl glass-dropdown text-slate-800 z-50 overflow-hidden">
+                                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl bg-white text-slate-800 shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95">
                                         <div className="flex items-center justify-between p-3.5 bg-slate-50 border-b border-slate-100">
                                             <div className="flex items-center gap-2">
                                                 <Bell className="size-4 text-[#15284b]" />
@@ -1397,14 +1396,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                     {/* Mobile Backdrop for Drawer */}
                     {mobileDrawerOpen && (
                         <div
-                            className="fixed inset-0 glass-backdrop z-40 lg:hidden"
+                            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 lg:hidden transition-opacity"
                             onClick={() => setMobileDrawerOpen(false)}
                         />
                     )}
 
-                    {/* LEFT SIDEBAR: Glassmorphic Deep Marian Navy with Smooth Expand/Collapse */}
+                    {/* LEFT SIDEBAR: Deep Marian Navy (#112038) with Responsive Mobile Drawer */}
                     <aside
-                        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] glass-sidebar text-slate-300 flex flex-col justify-between transition-all duration-300 ease-in-out lg:static lg:z-30 lg:translate-x-0 ${
+                        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#112038] border-r border-[#1a3153] text-slate-300 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:static lg:z-30 lg:translate-x-0 ${
                             mobileDrawerOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
                         } ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-72'} shrink-0`}
                     >
@@ -2339,8 +2338,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                     </aside>
 
                     {/* MAIN CONTENT AREA */}
-                    <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 parish-ambient-bg">
-                        <div key={activePortal} className="parish-page-enter">
+                    <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 bg-slate-50">
                         {/* PORTAL 2: SANCTUARY REALTIME CHECKIN */}
                         {activePortal === 'checkin' && canAccessCheckin && (
                             <RealtimeKiosk
@@ -2544,17 +2542,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     onOpenSeasonModal={canManageLiturgicalSeason ? () => setShowSeasonModal(true) : undefined}
                                 />
 
-                                {/* Command Center Glass Hero Header with Subtle Parish Church Accent */}
-                                <div className="rounded-3xl glass-card p-5 sm:p-6 relative overflow-hidden">
-                                    <div
-                                        className="pointer-events-none hidden lg:block absolute inset-y-0 right-0 w-72 bg-cover bg-center opacity-15"
-                                        style={{
-                                            backgroundImage: "url('/images/fatima-parish-church.jpg')",
-                                            maskImage: 'linear-gradient(to left, black 35%, transparent 100%)',
-                                            WebkitMaskImage: 'linear-gradient(to left, black 35%, transparent 100%)',
-                                        }}
-                                    />
-                                    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                {/* Command Center KPIs & Radar Header */}
+                                <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs relative overflow-hidden">
+                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                                         <div>
                                             <div className="flex items-center gap-2 flex-wrap">
                                                 <span className="rounded-md bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
@@ -3323,108 +3313,96 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     </>
                                 ) : (
                                     <>
-                                        {/* 4 Hero Glass KPI Cards (Real Backend Data + Smooth Counter) */}
+                                        {/* 4 Hero KPI Cards */}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                             {/* KPI 1: Active Mass Duty Readiness */}
-                                            <div className="rounded-2xl glass-card glass-card-hover p-5">
+                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Duty Readiness
                                                     </span>
-                                                    <span className="rounded-lg bg-blue-50 text-blue-700 font-mono text-[10px] px-2 py-0.5 font-bold border border-blue-100">
+                                                    <span className="rounded-md bg-blue-50 text-blue-700 font-mono text-[10px] px-1.5 py-0.5 font-bold">
                                                         Active Mass
                                                     </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
-                                                        <AnimatedCounter value={dutyReadinessPercent} suffix="%" />
+                                                        {dutyReadinessPercent}%
                                                     </span>
                                                     <span className="text-xs text-slate-500 font-medium">
                                                         ({checkedInMinistersCount}/{totalRequiredMinisters} checked-in)
                                                     </span>
                                                 </div>
-                                                <div className="mt-3 h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                                                <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                                                     <div
                                                         style={{ width: `${Math.min(dutyReadinessPercent, 100)}%` }}
-                                                        className="h-full rounded-full bg-gradient-to-r from-[#15284b] to-amber-500 transition-all duration-500"
+                                                        className="h-full rounded-full bg-[#15284b] transition-all duration-500"
                                                     />
                                                 </div>
                                             </div>
 
                                             {/* KPI 2: Sanctuary Punctuality Score */}
-                                            <div className="rounded-2xl glass-card glass-card-hover p-5">
+                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Punctuality Index
                                                     </span>
-                                                    <div className="size-8 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                                                        <Clock className="size-4 text-emerald-600" />
-                                                    </div>
+                                                    <Clock className="size-4 text-emerald-600" />
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-emerald-600 font-mono">
-                                                        <AnimatedCounter value={punctualityScore} suffix="%" />
+                                                        {punctualityScore}%
                                                     </span>
                                                     <span className="text-xs text-slate-500 font-medium">
-                                                        On-Time
+                                                        On-Time Sanctuary Call
                                                     </span>
                                                 </div>
-                                                <p className="text-[11px] text-slate-400 mt-2">
+                                                <p className="text-[10px] text-slate-400 mt-2">
                                                     {onTimeAtt} of {totalAtt} verified arrivals
                                                 </p>
                                             </div>
 
                                             {/* KPI 3: Registered Parishioners */}
-                                            <div className="rounded-2xl glass-card glass-card-hover p-5">
+                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
-                                                        Parishioners
+                                                        Parishioners Roster
                                                     </span>
-                                                    <div className="size-8 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center">
-                                                        <Users className="size-4 text-amber-600" />
-                                                    </div>
+                                                    <Users className="size-4 text-amber-600" />
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
-                                                        <AnimatedCounter value={state.parishioners.length} />
+                                                        {state.parishioners.length}
                                                     </span>
                                                     <span className="text-xs text-slate-500 font-medium">
-                                                        Registered
+                                                        Verified Members
                                                     </span>
                                                 </div>
-                                                <p className="text-[11px] text-slate-400 mt-2">
-                                                    5 Zones &bull; 24 GKK Chapels
+                                                <p className="text-[10px] text-slate-400 mt-2">
+                                                    Across 7 Liturgical Ministries
                                                 </p>
                                             </div>
 
-                                            {/* KPI 4: Live Appointments & Parish Services */}
-                                            <button
-                                                type="button"
-                                                onClick={() => canAccessAppointments && handleSelectPortal('appointments')}
-                                                className="rounded-2xl glass-card glass-card-hover p-5 text-left cursor-pointer"
-                                            >
+                                            {/* KPI 4: Zones & GKK Communities */}
+                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
-                                                        Appointments
+                                                        Parish Coverage
                                                     </span>
-                                                    <div className="size-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-                                                        <CalendarCheck2 className="size-4 text-[#15284b]" />
-                                                    </div>
+                                                    <Shield className="size-4 text-[#15284b]" />
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
-                                                        <AnimatedCounter value={state.dashboardSummary?.pendingAppointments ?? 0} />
+                                                        5 Zones
                                                     </span>
                                                     <span className="text-xs text-slate-500 font-medium">
-                                                        Pending
+                                                        &bull; 24 GKKs
                                                     </span>
                                                 </div>
-                                                <p className="text-[11px] text-slate-400 mt-2">
-                                                    {state.dashboardSummary?.myAssignedAppointments
-                                                        ? `${state.dashboardSummary.myAssignedAppointments} assigned to you`
-                                                        : `${state.dashboardSummary?.upcomingEvents ?? 0} upcoming events`}
+                                                <p className="text-[10px] text-slate-400 mt-2">
+                                                    Official Parish Jurisdiction
                                                 </p>
-                                            </button>
+                                            </div>
                                         </div>
 
                                         {/* Main Grid: Radar + Administrator Authority Card */}
@@ -3593,15 +3571,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 )}
                             </div>
                         )}
-                        </div>
                     </main>
                 </div>
             </div>
 
             {/* Liturgical Season Selector Modal */}
             {showSeasonModal && canManageLiturgicalSeason && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-4">
-                    <div className="w-full max-w-2xl rounded-3xl glass-modal p-4 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto border border-slate-200">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <div className="flex items-center gap-2">

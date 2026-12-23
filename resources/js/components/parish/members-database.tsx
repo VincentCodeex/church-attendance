@@ -1184,7 +1184,7 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
             </div>
 
             {/* Parishioners Mobile Cards (< md) + Desktop Table (>= md) */}
-            <div className="rounded-2xl glass-card overflow-hidden">
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
                 {/* Mobile Card List (Zero horizontal overflow on phones) */}
                 <div className="md:hidden divide-y divide-slate-100">
                     {filtered.length === 0 ? (
@@ -1488,8 +1488,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
             {/* Official ID Pass Modal */}
             {viewingIdCard && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-4">
-                    <div className="w-full max-w-md rounded-3xl glass-modal p-4 sm:p-6 space-y-4 max-h-[95vh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-md rounded-3xl bg-white p-4 sm:p-6 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <h3 className="font-bold text-slate-900 text-sm">Official Parish Identification Pass</h3>
                             <button
@@ -1609,8 +1609,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
             {/* Edit Member Modal */}
             {editingMember && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-4">
-                    <div className="w-full max-w-lg rounded-3xl glass-modal p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base font-serif">Edit Parishioner</h3>
@@ -2874,8 +2874,8 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
 
             {/* Full Parishioner Profile Modal */}
             {viewingProfile && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-4">
-                    <div className="w-full max-w-2xl rounded-3xl glass-modal p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+                    <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-3">
                                 <div className="size-11 rounded-2xl bg-[#15284b] text-amber-300 flex items-center justify-center font-black text-base font-serif">

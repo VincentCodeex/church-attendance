@@ -262,9 +262,9 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                         <button
                             type="button"
                             onClick={openCreateModal}
-                            className="inline-flex items-center gap-1.5 rounded-xl btn-parish-primary px-4 py-2 text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2 text-xs font-bold text-white shadow-sm cursor-pointer"
                         >
-                            <Plus className="size-4 text-amber-300" />
+                            <Plus className="size-4" />
                             <span>New Announcement</span>
                         </button>
                     )}
@@ -287,8 +287,8 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                 </div>
             )}
 
-            {/* Filters (Glassmorphic responsive stack on mobile) */}
-            <div className="rounded-2xl glass-card p-3.5 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
+            {/* Filters (Responsive stack on mobile) */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
                 <select
                     value={categoryFilter}
                     onChange={(e) => setCategoryFilter(e.target.value)}
@@ -327,14 +327,8 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
 
             {/* Announcement Feed */}
             {loading ? (
-                <div className="space-y-3">
-                    {[1, 2].map((s) => (
-                        <div key={s} className="rounded-2xl glass-card p-5 space-y-3">
-                            <div className="h-4 w-32 rounded-lg parish-skeleton" />
-                            <div className="h-5 w-2/3 rounded-lg parish-skeleton" />
-                            <div className="h-12 w-full rounded-xl parish-skeleton" />
-                        </div>
-                    ))}
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+                    Loading announcements...
                 </div>
             ) : announcements.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-2">
@@ -349,12 +343,12 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
                             <div
                                 key={a.id}
                                 onClick={() => handleMarkRead(a)}
-                                className={`rounded-2xl p-4 sm:p-5 glass-card glass-card-hover space-y-3 ${
+                                className={`rounded-2xl border p-4 sm:p-5 shadow-xs transition-all space-y-3 ${
                                     a.is_urgent
-                                        ? 'ring-1 ring-rose-300 bg-rose-50/70'
+                                        ? 'border-rose-300 bg-rose-50/40'
                                         : !a.is_read
-                                        ? 'ring-1 ring-amber-300 bg-amber-50/60'
-                                        : ''
+                                        ? 'border-amber-300 bg-amber-50/30'
+                                        : 'border-slate-200 bg-white'
                                 }`}
                             >
                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -467,8 +461,8 @@ export const AnnouncementCenter: React.FC<AnnouncementCenterProps> = ({ canManag
 
             {/* Create / Edit Announcement Modal */}
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
-                    <div className="w-full max-w-xl rounded-3xl glass-modal p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
+                    <div className="w-full max-w-xl rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">
                                 {editingId ? 'Edit Announcement' : 'New Announcement'}
