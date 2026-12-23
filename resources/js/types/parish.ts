@@ -288,16 +288,43 @@ export interface AnnouncementRecord {
     attachment_url?: string | null;
     attachment_name?: string | null;
     status: 'draft' | 'scheduled' | 'published' | 'archived';
+    publication_type?: 'public_bulletin' | 'targeted';
     is_urgent: boolean;
     is_public: boolean;
-    audience_type: 'all' | 'barangay' | 'ministry' | 'zone';
+    audience_type: 'all' | 'everyone' | 'parishioners' | 'staff' | 'servants' | 'ministry' | 'barangay' | 'zone' | 'users';
     target_audience?: string | null;
+    target_audiences?: string[];
     published_at?: string | null;
     expires_at?: string | null;
     author_name: string;
+    updated_by_name?: string | null;
+    published_by_name?: string | null;
     reads_count: number;
     is_read: boolean;
     created_at?: string | null;
+}
+
+export interface PublicBulletinItem {
+    id: number;
+    title: string;
+    category: string;
+    excerpt: string;
+    content: string;
+    image_url?: string | null;
+    attachment_url?: string | null;
+    attachment_name?: string | null;
+    is_urgent: boolean;
+    published_at?: string | null;
+    expires_at?: string | null;
+    author_name: string;
+}
+
+export interface AssignablePersonnel {
+    id: number;
+    name: string;
+    email: string;
+    is_parish_priest: boolean;
+    label: string;
 }
 
 export interface AppointmentTypeRecord {
@@ -324,15 +351,22 @@ export interface AppointmentRecord {
     appointment_date: string;
     start_time: string;
     end_time?: string | null;
+    purpose?: string | null;
+    location?: string | null;
     details: string;
     has_document: boolean;
     document_name?: string | null;
     document_download_url?: string | null;
-    status: 'pending' | 'approved' | 'rejected' | 'rescheduled' | 'completed' | 'cancelled';
+    status: 'pending' | 'under_review' | 'approved' | 'rejected' | 'rescheduled' | 'completed' | 'cancelled';
     suggested_date?: string | null;
     suggested_time?: string | null;
     admin_notes?: string | null;
     reviewed_by_name?: string | null;
+    assigned_personnel_id?: number | null;
+    assigned_personnel_name?: string | null;
+    assigned_personnel_is_priest?: boolean;
+    assigned_staff_name?: string | null;
+    assigned_at?: string | null;
     reviewed_at?: string | null;
     created_at?: string | null;
 }
@@ -348,6 +382,9 @@ export interface ParishEventRecord {
     location: string;
     organizer_name: string;
     participating_ministries: string[];
+    audience_type?: 'all' | 'parishioners' | 'staff' | 'servants' | 'ministry';
+    target_audience?: string | null;
+    image_url?: string | null;
     allow_registration: boolean;
     max_participants?: number | null;
     is_public: boolean;
@@ -541,6 +578,8 @@ export interface RbacUser {
     gkk?: string | null;
     ministry?: MinistryType | null;
     title?: string | null;
+    isParishPriest?: boolean;
+    canHandleAppointments?: boolean;
 }
 
 export interface ParishActivityLog {

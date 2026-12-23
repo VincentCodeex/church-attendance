@@ -1,12 +1,13 @@
 import React from 'react';
 import ParishLogin from './parish-login';
 import { ParishState } from '@/lib/parish-store';
-import { AdminUser } from '@/types/parish';
+import { AdminUser, PublicBulletinItem } from '@/types/parish';
 
 interface LoginProps {
     initialData?: ParishState;
     admins?: AdminUser[];
     securityNotice?: string;
+    publicBulletins?: PublicBulletinItem[];
     canResetPassword?: boolean;
     status?: string;
 }

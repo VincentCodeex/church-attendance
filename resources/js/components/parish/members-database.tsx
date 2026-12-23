@@ -1183,9 +1183,80 @@ export const MembersDatabase: React.FC<MembersDatabaseProps> = ({
                 </div>
             </div>
 
-            {/* Parishioners Table */}
+            {/* Parishioners Mobile Cards (< md) + Desktop Table (>= md) */}
             <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="overflow-x-auto w-full">
+                {/* Mobile Card List (Zero horizontal overflow on phones) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                    {filtered.length === 0 ? (
+                        <div className="py-10 px-4 text-center text-slate-400 text-xs">
+                            <Users className="size-8 mx-auto text-slate-300 mb-2" />
+                            <p className="font-semibold text-slate-600">No parishioners found.</p>
+                        </div>
+                    ) : (
+                        filtered.map((p) => {
+                            const isActive = p.isActive !== false;
+                            return (
+                                <div key={`m-${p.id}`} className={`p-4 space-y-2.5 text-xs ${!isActive ? 'opacity-60 bg-slate-50/50' : ''}`}>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="size-9 rounded-full bg-[#15284b] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                                {p.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="font-bold text-slate-900 truncate">{p.name}</div>
+                                                <div className="text-[11px] font-mono text-slate-500">
+                                                    {p.memberId} &bull; PIN: {p.pin}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        {renderVerificationBadge(p)}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-600">
+                                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-800">
+                                            {!p.ministry || p.ministry === 'None' ? 'General Parishioner' : p.ministry}
+                                        </span>
+                                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-900 font-medium">
+                                            {p.zone} &bull; {p.gkk || 'Unassigned'}
+                                        </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                        {p.phone} &bull; {p.email}
+                                    </div>
+                                    <div className="flex items-center gap-2 pt-1 flex-wrap">
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewingProfile(p)}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 cursor-pointer"
+                                        >
+                                            <Eye className="size-3.5" /> Profile
+                                        </button>
+                                        {canPrintPass && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setViewingIdCard(p)}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 cursor-pointer"
+                                            >
+                                                <IdCard className="size-3.5" /> ID Pass
+                                            </button>
+                                        )}
+                                        {canEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenEdit(p)}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 cursor-pointer"
+                                            >
+                                                <Edit2 className="size-3.5" /> Edit
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+
+                {/* Desktop / Tablet Full Data Table */}
+                <div className="hidden md:block overflow-x-auto w-full">
                     <table className="w-full text-left text-xs min-w-[720px]">
                         <thead>
                             <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold text-slate-500 uppercase tracking-wider">

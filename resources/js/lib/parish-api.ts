@@ -364,7 +364,14 @@ export async function apiCreateRbacAdmin(data: {
 
 export async function apiUpdateUserAccount(
     userId: string,
-    data: { name: string; email: string; status?: 'active' | 'inactive'; title?: string }
+    data: {
+        name: string;
+        email: string;
+        status?: 'active' | 'inactive';
+        title?: string;
+        is_parish_priest?: boolean;
+        can_handle_appointments?: boolean;
+    }
 ): Promise<{ success: boolean; message: string; state: ParishState }> {
     const res = await fetch(`/api/parish/users/${userId}`, {
         method: 'PUT',
@@ -823,10 +830,18 @@ export async function apiRemoveHouseholdMember(householdId: number, parishionerI
 
 // --- Module 3: Announcement Center APIs ---
 
-export async function apiGetAnnouncements(params?: { status?: string; category?: string }): Promise<{ status: string; announcements: import('@/types/parish').AnnouncementRecord[]; unread_count: number; categories: string[] }> {
+export async function apiGetAnnouncements(params?: { status?: string; category?: string; publication_type?: string }): Promise<{
+    status: string;
+    announcements: import('@/types/parish').AnnouncementRecord[];
+    unread_count: number;
+    categories: string[];
+    ministries?: string[];
+    can_publish_public_bulletin?: boolean;
+}> {
     const qs = new URLSearchParams();
     if (params?.status && params.status !== 'All') qs.set('status', params.status);
     if (params?.category && params.category !== 'All') qs.set('category', params.category);
+    if (params?.publication_type && params.publication_type !== 'All') qs.set('publication_type', params.publication_type);
     const res = await fetch(`/api/parish/announcements${qs.toString() ? `?${qs.toString()}` : ''}`, { headers: { Accept: 'application/json' } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to load announcements');
@@ -869,8 +884,17 @@ export async function apiDeleteAnnouncement(id: number): Promise<{ status: strin
 
 // --- Module 4: Parish Appointments APIs ---
 
-export async function apiGetAppointments(): Promise<{ status: string; appointments: import('@/types/parish').AppointmentRecord[]; types: import('@/types/parish').AppointmentTypeRecord[]; blocked_slots: any[] }> {
-    const res = await fetch('/api/parish/appointments', { headers: { Accept: 'application/json' } });
+export async function apiGetAppointments(params?: { scope?: string }): Promise<{
+    status: string;
+    appointments: import('@/types/parish').AppointmentRecord[];
+    types: import('@/types/parish').AppointmentTypeRecord[];
+    blocked_slots: any[];
+    assignable_personnel?: import('@/types/parish').AssignablePersonnel[];
+    current_user_id?: number;
+    is_parish_priest?: boolean;
+}> {
+    const qs = params?.scope ? `?scope=${encodeURIComponent(params.scope)}` : '';
+    const res = await fetch(`/api/parish/appointments${qs}`, { headers: { Accept: 'application/json' } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to load appointments');
     return data;
@@ -895,7 +919,31 @@ export async function apiCreateAppointment(formData: FormData): Promise<{ status
     return data;
 }
 
-export async function apiReviewAppointment(id: number, payload: { status: string; admin_notes?: string; suggested_date?: string; suggested_time?: string }) {
+export async function apiAssignAppointment(
+    id: number,
+    payload: { assigned_personnel_id: number; location?: string; admin_notes?: string; status?: string },
+) {
+    const res = await fetch(`/api/parish/appointments/${id}/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to assign appointment');
+    return data;
+}
+
+export async function apiReviewAppointment(
+    id: number,
+    payload: {
+        status: string;
+        admin_notes?: string;
+        suggested_date?: string;
+        suggested_time?: string;
+        assigned_personnel_id?: number | null;
+        location?: string;
+    },
+) {
     const res = await fetch(`/api/parish/appointments/${id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -941,29 +989,51 @@ export async function apiBlockAppointmentSlot(payload: { specific_date: string; 
 
 // --- Module 5: Parish Events & Calendar APIs ---
 
-export async function apiGetParishEvents(): Promise<{ status: string; events: import('@/types/parish').ParishEventRecord[]; masses: any[]; categories: string[] }> {
+export async function apiGetParishEvents(): Promise<{
+    status: string;
+    events: import('@/types/parish').ParishEventRecord[];
+    masses: any[];
+    appointments?: Array<{
+        id: number;
+        reference_code: string;
+        title: string;
+        date: string;
+        time: string;
+        status: string;
+        requester_name: string;
+        assigned_personnel_name?: string | null;
+        is_assigned_to_me?: boolean;
+    }>;
+    categories: string[];
+    ministries?: string[];
+}> {
     const res = await fetch('/api/parish/events', { headers: { Accept: 'application/json' } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to load parish events');
     return data;
 }
 
-export async function apiCreateParishEvent(payload: Record<string, any>) {
+export async function apiCreateParishEvent(payload: Record<string, any> | FormData) {
+    const isForm = payload instanceof FormData;
     const res = await fetch('/api/parish/events', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload),
+        headers: isForm ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: isForm ? payload : JSON.stringify(payload),
     });
     const data = await res.json();
+    if (res.status === 409) {
+        return { conflict: true, message: data.message };
+    }
     if (!res.ok) throw new Error(data.message || 'Failed to create event');
     return data;
 }
 
-export async function apiUpdateParishEvent(id: number, payload: Record<string, any>) {
+export async function apiUpdateParishEvent(id: number, payload: Record<string, any> | FormData) {
+    const isForm = payload instanceof FormData;
     const res = await fetch(`/api/parish/events/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload),
+        method: isForm ? 'POST' : 'PUT',
+        headers: isForm ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: isForm ? payload : JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Failed to update event');

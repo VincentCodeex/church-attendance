@@ -1112,6 +1112,25 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
         }
     };
 
+    const handleOpenNotificationLink = (link?: string) => {
+        if (!link) return;
+        try {
+            const url = new URL(link, window.location.origin);
+            const portal = url.searchParams.get('portal') as PortalType | null;
+            if (portal) {
+                setShowNotificationsDropdown(false);
+                handleSelectPortal(portal);
+                return;
+            }
+            if (url.pathname.includes('announcements')) {
+                setShowNotificationsDropdown(false);
+                handleSelectPortal('announcements');
+            }
+        } catch {
+            // Fallback: keep current view
+        }
+    };
+
     const handleMarkAllNotificationsRead = async () => {
         const now = new Date().toISOString();
         const updated = {
@@ -1259,9 +1278,9 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                     )}
                                 </button>
 
-                                {/* Notifications Dropdown */}
+                                {/* Notifications Dropdown (Mobile full-width safe, Desktop right-aligned) */}
                                 {showNotificationsDropdown && (
-                                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white text-slate-800 shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95">
+                                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl bg-white text-slate-800 shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95">
                                         <div className="flex items-center justify-between p-3.5 bg-slate-50 border-b border-slate-100">
                                             <div className="flex items-center gap-2">
                                                 <Bell className="size-4 text-[#15284b]" />
@@ -1283,7 +1302,10 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                 state.notifications.map((notif) => (
                                                     <div
                                                         key={notif.id}
-                                                        onClick={() => handleMarkNotificationRead(notif.id)}
+                                                        onClick={() => {
+                                                            handleMarkNotificationRead(notif.id);
+                                                            handleOpenNotificationLink(notif.link);
+                                                        }}
                                                         className={`p-3 text-xs transition-colors cursor-pointer ${
                                                             notif.read_at
                                                                 ? 'bg-white hover:bg-slate-50 opacity-70'
@@ -2447,6 +2469,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 onMarkRead={handleMarkNotificationRead}
                                 onMarkAllRead={handleMarkAllNotificationsRead}
                                 onRefresh={syncState}
+                                onOpenLink={handleOpenNotificationLink}
                             />
                         )}
 

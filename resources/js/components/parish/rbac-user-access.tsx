@@ -63,6 +63,8 @@ export function RbacUserAccess({
     const [editEmail, setEditEmail] = useState('');
     const [editTitle, setEditTitle] = useState('');
     const [editStatus, setEditStatus] = useState<'active' | 'inactive'>('active');
+    const [editIsParishPriest, setEditIsParishPriest] = useState(false);
+    const [editCanHandleAppointments, setEditCanHandleAppointments] = useState(false);
 
     // Reset Password / PIN Modal
     const [resettingUser, setResettingUser] = useState<RbacUser | null>(null);
@@ -211,6 +213,8 @@ export function RbacUserAccess({
         setEditEmail(u.email);
         setEditTitle(u.title || '');
         setEditStatus(isUserActive(u) ? 'active' : 'inactive');
+        setEditIsParishPriest(Boolean(u.isParishPriest));
+        setEditCanHandleAppointments(Boolean(u.canHandleAppointments));
         setErrorMessage('');
     };
 
@@ -232,6 +236,8 @@ export function RbacUserAccess({
                 email: editEmail.trim().toLowerCase(),
                 status: editStatus,
                 title: editTitle.trim() || undefined,
+                is_parish_priest: editingUser.role === 'super_admin' ? editIsParishPriest : false,
+                can_handle_appointments: ['super_admin', 'staff'].includes(editingUser.role) ? editCanHandleAppointments : false,
             });
             if (res.state) {
                 onStateChange(res.state);
@@ -758,6 +764,38 @@ export function RbacUserAccess({
                                     />
                                 </div>
                             </div>
+                            {['super_admin', 'staff'].includes(editingUser.role) && (
+                                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 text-xs">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                        Appointment Personnel Designation
+                                    </div>
+                                    {editingUser.role === 'super_admin' && (
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={editIsParishPriest}
+                                                onChange={(e) => {
+                                                    setEditIsParishPriest(e.target.checked);
+                                                    if (e.target.checked) setEditCanHandleAppointments(true);
+                                                }}
+                                            />
+                                            <span className="font-semibold text-slate-800">
+                                                Designated Parish Priest (receives priest appointments)
+                                            </span>
+                                        </label>
+                                    )}
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={editCanHandleAppointments}
+                                            onChange={(e) => setEditCanHandleAppointments(e.target.checked)}
+                                        />
+                                        <span className="font-semibold text-slate-700">
+                                            Can be assigned parish appointments
+                                        </span>
+                                    </label>
+                                </div>
+                            )}
                             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" onClick={() => setEditingUser(null)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 cursor-pointer">
                                     Cancel

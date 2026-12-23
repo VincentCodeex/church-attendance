@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentSlot;
 use App\Models\AppointmentType;
 use App\Models\Parishioner;
+use App\Models\User;
 use App\Services\ParishNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -90,7 +91,6 @@ class AppointmentController extends Controller
         $type = AppointmentType::findOrFail($validated['appointment_type_id']);
         $dayOfWeek = Carbon::parse($date)->dayOfWeek;
 
-        // Check if date or specific slots are blocked by parish office
         $blockedSlots = AppointmentSlot::query()
             ->where('is_blocked', true)
             ->where(function ($q) use ($date, $dayOfWeek) {
@@ -102,17 +102,16 @@ class AppointmentController extends Controller
             ->pluck('start_time')
             ->all();
 
-        // Booked active appointments on that date (approved or pending occupy the slot to prevent double booking)
         $bookedTimes = Appointment::query()
             ->whereDate('appointment_date', $date)
-            ->whereIn('status', ['pending', 'approved', 'rescheduled'])
+            ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
             ->pluck('start_time')
             ->all();
 
         $dailyCountForType = Appointment::query()
             ->whereDate('appointment_date', $date)
             ->where('appointment_type_id', $type->id)
-            ->whereIn('status', ['pending', 'approved', 'rescheduled'])
+            ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
             ->count();
 
         $dailyLimitReached = $dailyCountForType >= $type->daily_limit;
@@ -183,7 +182,7 @@ class AppointmentController extends Controller
         }
 
         $isManager = $this->canManage($request);
-        $query = Appointment::with(['appointmentType', 'parishioner', 'reviewer'])
+        $query = Appointment::with(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])
             ->orderByDesc('appointment_date')
             ->orderBy('start_time');
 
@@ -195,6 +194,8 @@ class AppointmentController extends Controller
                     $q->orWhere('parishioner_id', $user->parishioner_id);
                 }
             });
+        } elseif ($request->query('scope') === 'assigned_to_me') {
+            $query->where('assigned_personnel_id', $user->id);
         }
 
         if ($status = trim((string) $request->query('status', ''))) {
@@ -216,11 +217,37 @@ class AppointmentController extends Controller
             ->orderBy('specific_date')
             ->get();
 
+        // Assignable personnel: designated Parish Priest(s) (Super Admin with is_parish_priest=true) + Staff/authorized office personnel
+        $assignablePersonnel = $isManager
+            ? User::where('status', 'active')
+                ->where(function ($q) {
+                    $q->where('is_parish_priest', true)
+                        ->orWhere('can_handle_appointments', true)
+                        ->orWhere('role', 'staff');
+                })
+                ->orderByDesc('is_parish_priest')
+                ->orderBy('name')
+                ->get()
+                ->filter(fn (User $u) => $u->isParishPriest() || $u->isStaff())
+                ->map(fn (User $u) => [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'email' => $u->email,
+                    'is_parish_priest' => $u->isParishPriest(),
+                    'label' => $u->isParishPriest() ? 'Parish Priest' : ($u->isSuperAdmin() ? 'Super Admin' : 'Parish Staff'),
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return response()->json([
             'status' => 'success',
             'appointments' => $appointments,
             'types' => $types,
             'blocked_slots' => $blockedSlots,
+            'assignable_personnel' => $assignablePersonnel,
+            'current_user_id' => $user->id,
+            'is_parish_priest' => $user->isParishPriest(),
         ]);
     }
 
@@ -238,6 +265,8 @@ class AppointmentController extends Controller
             'appointment_type_id' => 'required|integer|exists:appointment_types,id',
             'appointment_date' => 'required|date_format:Y-m-d|after_or_equal:today',
             'start_time' => 'required|string|max:10',
+            'purpose' => 'nullable|string|max:255',
+            'location' => 'nullable|string|max:255',
             'details' => 'required|string|min:5|max:2000',
             'requester_phone' => 'nullable|string|max:30',
             'document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
@@ -253,7 +282,6 @@ class AppointmentController extends Controller
         $documentName = null;
         if ($request->hasFile('document')) {
             $documentName = $request->file('document')->getClientOriginalName();
-            // Store privately outside public webroot (RA 10173 document protection)
             $documentPath = $request->file('document')->store('private/appointments');
         }
 
@@ -275,7 +303,7 @@ class AppointmentController extends Controller
                 // 2. Strict double-booking prevention
                 $conflict = Appointment::whereDate('appointment_date', $date)
                     ->where('start_time', $time)
-                    ->whereIn('status', ['pending', 'approved', 'rescheduled'])
+                    ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
                     ->lockForUpdate()
                     ->exists();
 
@@ -286,7 +314,7 @@ class AppointmentController extends Controller
                 // 3. Daily limit check per appointment type
                 $dailyCount = Appointment::whereDate('appointment_date', $date)
                     ->where('appointment_type_id', $type->id)
-                    ->whereIn('status', ['pending', 'approved', 'rescheduled'])
+                    ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
                     ->count();
 
                 if ($dailyCount >= $type->daily_limit) {
@@ -299,7 +327,7 @@ class AppointmentController extends Controller
                     $ref = 'APT-'.date('Y').'-'.str_pad((string) rand(1000, 9999), 4, '0', STR_PAD_LEFT);
                 }
 
-                return Appointment::create([
+                $record = Appointment::create([
                     'reference_code' => $ref,
                     'appointment_type_id' => $type->id,
                     'parishioner_id' => $parishioner?->id,
@@ -310,11 +338,28 @@ class AppointmentController extends Controller
                     'appointment_date' => $date,
                     'start_time' => $time,
                     'end_time' => $endTime,
+                    'purpose' => ! empty($validated['purpose']) ? trim($validated['purpose']) : $type->name,
+                    'location' => ! empty($validated['location']) ? trim($validated['location']) : 'Parish Office',
                     'details' => trim($validated['details']),
                     'document_path' => $documentPath,
                     'document_name' => $documentName,
-                    'status' => 'pending', // Always pending until authorized parish staff approves!
+                    'status' => 'pending',
                 ]);
+
+                DB::afterCommit(function () use ($record, $type, $user) {
+                    app(ParishNotificationService::class)->notifyRoles(
+                        roles: ['Super Admin', 'Staff'],
+                        title: "New Appointment Request: {$type->name}",
+                        message: "{$record->requester_name} requested {$type->name} on {$record->appointment_date?->format('Y-m-d')} at {$record->start_time} (Ref: {$record->reference_code}).",
+                        category: 'appointment',
+                        type: 'info',
+                        link: '/dashboard?portal=appointments',
+                        dedupePrefix: "apt-new:{$record->id}",
+                        excludeUserId: $user->id,
+                    );
+                });
+
+                return $record;
             });
         } catch (\RuntimeException $e) {
             if ($documentPath) {
@@ -327,18 +372,6 @@ class AppointmentController extends Controller
             ], 422);
         }
 
-        // Notify parish office Staff & Super Admin individually (never exposed to other parishioners)
-        app(ParishNotificationService::class)->notifyRoles(
-            roles: ['Super Admin', 'Staff'],
-            title: "New Appointment Request: {$type->name}",
-            message: "{$appointment->requester_name} requested {$type->name} on {$appointment->appointment_date?->format('Y-m-d')} at {$appointment->start_time} (Ref: {$appointment->reference_code}).",
-            category: 'appointment',
-            type: 'info',
-            link: '/dashboard',
-            dedupePrefix: "apt-new:{$appointment->id}",
-            excludeUserId: $user->id,
-        );
-
         ActivityLog::record(
             'REQUEST_APPOINTMENT',
             'Parish Appointments',
@@ -348,12 +381,102 @@ class AppointmentController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => "Appointment request {$appointment->reference_code} submitted and is Pending approval by the Parish Office.",
-            'appointment' => $this->formatAppointment($appointment->load(['appointmentType', 'parishioner', 'reviewer'])),
+            'appointment' => $this->formatAppointment($appointment->load(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])),
         ], 201);
     }
 
     /**
-     * Admin/Staff/Priest reviews an appointment (approve, reject, reschedule, complete)
+     * Dedicated Appointment Personnel Assignment (e.g. Staff assigns appointment to Parish Priest Super Admin)
+     */
+    public function assign(Request $request, int $id): JsonResponse
+    {
+        if (! $this->canManage($request)) {
+            abort(403, 'Unauthorized: Only authorized Staff or Super Admin can assign appointments.');
+        }
+
+        $appointment = Appointment::with(['appointmentType', 'assignedPersonnel'])->findOrFail($id);
+
+        $validated = $request->validate([
+            'assigned_personnel_id' => 'required|integer|exists:users,id',
+            'location' => 'nullable|string|max:255',
+            'admin_notes' => 'nullable|string|max:1500',
+            'status' => 'nullable|string|in:pending,under_review,approved,rescheduled',
+        ]);
+
+        $personnel = User::findOrFail($validated['assigned_personnel_id']);
+        if (! $personnel->isActive() || ! $personnel->canBeAssignedAppointments()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "{$personnel->name} is not designated as authorized Parish Priest or appointment personnel.",
+            ], 422);
+        }
+
+        // Conflict Detection for assigned personnel's schedule
+        $conflict = $this->findPersonnelConflict(
+            $personnel->id,
+            $appointment->appointment_date->format('Y-m-d'),
+            $appointment->start_time,
+            $appointment->id
+        );
+
+        if ($conflict) {
+            return response()->json([
+                'status' => 'error',
+                'conflict' => true,
+                'message' => "Schedule conflict: {$personnel->name} already has appointment {$conflict->reference_code} ({$conflict->appointmentType?->name}) on {$conflict->appointment_date?->format('Y-m-d')} at {$conflict->start_time}.",
+                'conflicting_appointment' => [
+                    'id' => $conflict->id,
+                    'reference_code' => $conflict->reference_code,
+                    'date' => $conflict->appointment_date?->format('Y-m-d'),
+                    'start_time' => $conflict->start_time,
+                    'requester_name' => $conflict->requester_name,
+                ],
+            ], 409);
+        }
+
+        $previousAssigneeId = $appointment->assigned_personnel_id;
+        $nextStatus = $validated['status'] ?? ($appointment->status === 'pending' ? 'under_review' : $appointment->status);
+
+        DB::transaction(function () use ($appointment, $personnel, $validated, $nextStatus, $previousAssigneeId, $request) {
+            $appointment->update([
+                'assigned_personnel_id' => $personnel->id,
+                'assigned_staff_id' => $request->user()->id,
+                'assigned_at' => Carbon::now('Asia/Manila'),
+                'location' => ! empty($validated['location']) ? trim($validated['location']) : ($appointment->location ?: ($personnel->isParishPriest() ? 'Parish Rectory / Priest Office' : 'Parish Office')),
+                'admin_notes' => $validated['admin_notes'] ?? $appointment->admin_notes,
+                'status' => $nextStatus,
+            ]);
+
+            if ((int) $previousAssigneeId !== (int) $personnel->id) {
+                DB::afterCommit(function () use ($appointment, $personnel, $request) {
+                    app(ParishNotificationService::class)->notifyUser(
+                        userId: $personnel->id,
+                        title: "Appointment Assigned to You: {$appointment->appointmentType?->name}",
+                        message: "{$request->user()->name} assigned {$appointment->requester_name}'s appointment ({$appointment->reference_code}) on {$appointment->appointment_date?->format('F j, Y')} at {$appointment->start_time} to you.",
+                        category: 'appointment',
+                        type: 'info',
+                        link: '/dashboard?portal=appointments',
+                        dedupeKey: "apt-assign:{$appointment->id}:p{$personnel->id}",
+                    );
+                });
+            }
+        });
+
+        ActivityLog::record(
+            'ASSIGN_APPOINTMENT',
+            'Parish Appointments',
+            "Assigned appointment {$appointment->reference_code} to {$personnel->name}."
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Appointment {$appointment->reference_code} assigned to {$personnel->name}.",
+            'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])),
+        ]);
+    }
+
+    /**
+     * Admin/Staff/Priest reviews an appointment (under_review, approve, reject, reschedule, complete, cancel)
      */
     public function review(Request $request, int $id): JsonResponse
     {
@@ -361,74 +484,155 @@ class AppointmentController extends Controller
             abort(403, 'Unauthorized: Only parish staff, parish priest, or administrators can review appointments.');
         }
 
-        $appointment = Appointment::with('appointmentType')->findOrFail($id);
+        $appointment = Appointment::with(['appointmentType', 'assignedPersonnel'])->findOrFail($id);
 
         $validated = $request->validate([
             'status' => 'required|string|in:under_review,approved,rejected,rescheduled,completed,cancelled',
             'admin_notes' => 'nullable|string|max:1500',
             'suggested_date' => 'nullable|date_format:Y-m-d',
             'suggested_time' => 'nullable|string|max:10',
+            'assigned_personnel_id' => 'nullable|integer|exists:users,id',
+            'location' => 'nullable|string|max:255',
         ]);
 
         $newStatus = $validated['status'];
+        $assigneeId = array_key_exists('assigned_personnel_id', $validated) && $validated['assigned_personnel_id']
+            ? (int) $validated['assigned_personnel_id']
+            : $appointment->assigned_personnel_id;
 
-        // Prevent approving or rescheduling into an already-approved slot
+        if ($assigneeId) {
+            $assignee = User::find($assigneeId);
+            if (! $assignee || ! $assignee->isActive() || ! $assignee->canBeAssignedAppointments()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Selected personnel is not designated to handle parish appointments.',
+                ], 422);
+            }
+        }
+
+        $targetDate = ($newStatus === 'rescheduled' && ! empty($validated['suggested_date']))
+            ? $validated['suggested_date']
+            : $appointment->appointment_date->format('Y-m-d');
+        $targetTime = ($newStatus === 'rescheduled' && ! empty($validated['suggested_time']))
+            ? $validated['suggested_time']
+            : $appointment->start_time;
+
+        // Prevent approving or rescheduling into a conflicting slot or personnel double-booking
         if (in_array($newStatus, ['approved', 'rescheduled'], true)) {
-            $targetDate = ($newStatus === 'rescheduled' && ! empty($validated['suggested_date']))
-                ? $validated['suggested_date']
-                : $appointment->appointment_date->format('Y-m-d');
-            $targetTime = ($newStatus === 'rescheduled' && ! empty($validated['suggested_time']))
-                ? $validated['suggested_time']
-                : $appointment->start_time;
-
-            $conflict = Appointment::where('id', '!=', $appointment->id)
+            $slotConflict = Appointment::where('id', '!=', $appointment->id)
                 ->whereDate('appointment_date', $targetDate)
                 ->where('start_time', $targetTime)
                 ->where('status', 'approved')
-                ->exists();
+                ->first();
 
-            if ($conflict) {
+            if ($slotConflict) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => "Cannot confirm {$targetDate} at {$targetTime}: another appointment is already approved for that exact slot.",
-                ], 422);
+                    'conflict' => true,
+                    'message' => "Cannot confirm {$targetDate} at {$targetTime}: appointment {$slotConflict->reference_code} is already approved for that slot.",
+                ], 409);
             }
 
+            if ($assigneeId) {
+                $personnelConflict = $this->findPersonnelConflict($assigneeId, $targetDate, $targetTime, $appointment->id);
+                if ($personnelConflict) {
+                    $assigneeName = User::find($assigneeId)?->name ?? 'Assigned personnel';
+
+                    return response()->json([
+                        'status' => 'error',
+                        'conflict' => true,
+                        'message' => "Schedule conflict: {$assigneeName} already has appointment {$personnelConflict->reference_code} on {$targetDate} at {$targetTime}.",
+                    ], 409);
+                }
+            }
+        }
+
+        $previousAssigneeId = $appointment->assigned_personnel_id;
+        $notifResult = ['email_sent' => false, 'email_error' => null];
+        $statusLabel = ucwords(str_replace('_', ' ', $newStatus));
+
+        DB::transaction(function () use (
+            $appointment,
+            $validated,
+            $newStatus,
+            $assigneeId,
+            $previousAssigneeId,
+            $statusLabel,
+            $request,
+            &$notifResult
+        ) {
             if ($newStatus === 'rescheduled' && ! empty($validated['suggested_date']) && ! empty($validated['suggested_time'])) {
                 $appointment->appointment_date = $validated['suggested_date'];
                 $appointment->start_time = $validated['suggested_time'];
             }
-        }
 
-        $appointment->status = $newStatus;
-        $appointment->admin_notes = $validated['admin_notes'] ?? $appointment->admin_notes;
-        $appointment->suggested_date = $validated['suggested_date'] ?? $appointment->suggested_date;
-        $appointment->suggested_time = $validated['suggested_time'] ?? $appointment->suggested_time;
-        $appointment->reviewed_by = $request->user()->id;
-        $appointment->assigned_staff_id = $request->user()->id;
-        $appointment->reviewed_at = Carbon::now('Asia/Manila');
-        $appointment->save();
+            $appointment->status = $newStatus;
+            $appointment->admin_notes = $validated['admin_notes'] ?? $appointment->admin_notes;
+            $appointment->suggested_date = $validated['suggested_date'] ?? $appointment->suggested_date;
+            $appointment->suggested_time = $validated['suggested_time'] ?? $appointment->suggested_time;
+            if (! empty($validated['location'])) {
+                $appointment->location = trim($validated['location']);
+            }
+            if ($assigneeId) {
+                $appointment->assigned_personnel_id = $assigneeId;
+                if ((int) $previousAssigneeId !== (int) $assigneeId) {
+                    $appointment->assigned_at = Carbon::now('Asia/Manila');
+                }
+            }
+            $appointment->reviewed_by = $request->user()->id;
+            $appointment->assigned_staff_id = $request->user()->id;
+            $appointment->reviewed_at = Carbon::now('Asia/Manila');
+            $appointment->save();
 
-        // Notify the requesting parishioner (in-app + genuine email dispatch)
-        $statusLabel = ucwords(str_replace('_', ' ', $newStatus));
-        $notifResult = app(ParishNotificationService::class)->notifyUser(
-            userId: $appointment->user_id,
-            title: "Appointment {$statusLabel}: {$appointment->appointmentType?->name}",
-            message: "Your parish appointment ({$appointment->reference_code}) for {$appointment->appointmentType?->name} has been marked as {$statusLabel}.".($appointment->admin_notes ? "\n\nOffice Note: {$appointment->admin_notes}" : ''),
-            category: 'appointment',
-            type: $newStatus === 'approved' ? 'success' : ($newStatus === 'rejected' ? 'warning' : 'info'),
-            link: '/parishioner/dashboard',
-            sendEmail: ! empty($appointment->requester_email),
-            recipientEmail: $appointment->requester_email,
-            recipientName: $appointment->requester_name,
-            emailDetails: [
-                'Reference Code' => $appointment->reference_code,
-                'Category' => $appointment->appointmentType?->name ?? 'Parish Appointment',
-                'Schedule Date' => $appointment->appointment_date?->format('F j, Y') ?? '',
-                'Schedule Time' => $appointment->start_time,
-                'Status' => strtoupper($newStatus),
-            ],
-        );
+            DB::afterCommit(function () use ($appointment, $assigneeId, $previousAssigneeId, $newStatus, $statusLabel, $request, &$notifResult) {
+                $notifier = app(ParishNotificationService::class);
+
+                // 1. Notify newly assigned Parish Priest / personnel
+                if ($assigneeId && (int) $previousAssigneeId !== (int) $assigneeId && (int) $assigneeId !== (int) $request->user()->id) {
+                    $notifier->notifyUser(
+                        userId: $assigneeId,
+                        title: "Appointment Assigned to You: {$appointment->appointmentType?->name}",
+                        message: "{$request->user()->name} assigned {$appointment->requester_name}'s appointment ({$appointment->reference_code}) on {$appointment->appointment_date?->format('F j, Y')} at {$appointment->start_time} to you.",
+                        category: 'appointment',
+                        type: 'info',
+                        link: '/dashboard?portal=appointments',
+                        dedupeKey: "apt-assign:{$appointment->id}:p{$assigneeId}",
+                    );
+                } elseif ($assigneeId && in_array($newStatus, ['rescheduled', 'cancelled'], true) && (int) $assigneeId !== (int) $request->user()->id) {
+                    // Notify already-assigned personnel about reschedule/cancellation
+                    $notifier->notifyUser(
+                        userId: $assigneeId,
+                        title: "Assigned Appointment {$statusLabel}: {$appointment->reference_code}",
+                        message: "Appointment {$appointment->reference_code} ({$appointment->requester_name}) was marked {$statusLabel} for {$appointment->appointment_date?->format('F j, Y')} at {$appointment->start_time}.",
+                        category: 'appointment',
+                        type: 'warning',
+                        link: '/dashboard?portal=appointments',
+                        dedupeKey: "apt-assignee-{$newStatus}:{$appointment->id}:{$appointment->appointment_date?->format('Y-m-d')}-{$appointment->start_time}",
+                    );
+                }
+
+                // 2. Notify the requesting parishioner (in-app + genuine email dispatch)
+                $notifResult = $notifier->notifyUser(
+                    userId: $appointment->user_id,
+                    title: "Appointment {$statusLabel}: {$appointment->appointmentType?->name}",
+                    message: "Your parish appointment ({$appointment->reference_code}) for {$appointment->appointmentType?->name} has been marked as {$statusLabel}.".($appointment->admin_notes ? "\n\nOffice Note: {$appointment->admin_notes}" : ''),
+                    category: 'appointment',
+                    type: $newStatus === 'approved' ? 'success' : ($newStatus === 'rejected' ? 'warning' : 'info'),
+                    link: '/dashboard?portal=appointments',
+                    sendEmail: ! empty($appointment->requester_email),
+                    recipientEmail: $appointment->requester_email,
+                    recipientName: $appointment->requester_name,
+                    emailDetails: [
+                        'Reference Code' => $appointment->reference_code,
+                        'Category' => $appointment->appointmentType?->name ?? 'Parish Appointment',
+                        'Schedule Date' => $appointment->appointment_date?->format('F j, Y') ?? '',
+                        'Schedule Time' => $appointment->start_time,
+                        'Status' => strtoupper($newStatus),
+                    ],
+                    dedupeKey: "apt-status:{$appointment->id}:{$newStatus}:{$appointment->appointment_date?->format('Y-m-d')}-{$appointment->start_time}",
+                );
+            });
+        });
 
         ActivityLog::record(
             'REVIEW_APPOINTMENT',
@@ -441,7 +645,7 @@ class AppointmentController extends Controller
             'message' => "Appointment {$appointment->reference_code} marked as {$statusLabel}.",
             'email_sent' => $notifResult['email_sent'],
             'email_error' => $notifResult['email_error'],
-            'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer'])),
+            'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])),
         ]);
     }
 
@@ -455,9 +659,8 @@ class AppointmentController extends Controller
             abort(401, 'Unauthenticated');
         }
 
-        $appointment = Appointment::findOrFail($id);
+        $appointment = Appointment::with('appointmentType')->findOrFail($id);
 
-        // Strict ownership check (prevent IDOR)
         $isOwner = $appointment->user_id === $user->id
             || ($user->parishioner_id && $appointment->parishioner_id === $user->parishioner_id);
         if (! $isOwner && ! $this->canManage($request)) {
@@ -483,16 +686,28 @@ class AppointmentController extends Controller
                 'status' => 'cancelled',
                 'admin_notes' => trim(($appointment->admin_notes ? $appointment->admin_notes."\n" : '').'Cancelled by parishioner'.(! empty($validated['notes']) ? ": {$validated['notes']}" : '')),
             ]);
+
+            if ($appointment->assigned_personnel_id) {
+                app(ParishNotificationService::class)->notifyUser(
+                    userId: $appointment->assigned_personnel_id,
+                    title: "Appointment Cancelled: {$appointment->reference_code}",
+                    message: "{$appointment->requester_name} cancelled their {$appointment->appointmentType?->name} scheduled for {$appointment->appointment_date?->format('F j, Y')} at {$appointment->start_time}.",
+                    category: 'appointment',
+                    type: 'warning',
+                    link: '/dashboard?portal=appointments',
+                    dedupeKey: "apt-cancel-owner:{$appointment->id}:p{$appointment->assigned_personnel_id}",
+                );
+            }
+
             ActivityLog::record('CANCEL_APPOINTMENT', 'Parish Appointments', "Parishioner cancelled appointment {$appointment->reference_code}.");
 
             return response()->json([
                 'status' => 'success',
                 'message' => "Appointment {$appointment->reference_code} cancelled.",
-                'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer'])),
+                'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])),
             ]);
         }
 
-        // Reschedule request sets status back to pending for staff re-approval
         $appointment->update([
             'status' => 'pending',
             'suggested_date' => $validated['suggested_date'] ?? null,
@@ -500,17 +715,28 @@ class AppointmentController extends Controller
             'details' => trim($appointment->details."\n[Reschedule Request: ".($validated['suggested_date'] ?? '').' '.($validated['suggested_time'] ?? '').(! empty($validated['notes']) ? " - {$validated['notes']}" : '').']'),
         ]);
 
+        app(ParishNotificationService::class)->notifyRoles(
+            roles: ['Super Admin', 'Staff'],
+            title: "Reschedule Requested: {$appointment->reference_code}",
+            message: "{$appointment->requester_name} requested to reschedule {$appointment->appointmentType?->name} to ".($validated['suggested_date'] ?? 'new date').' '.($validated['suggested_time'] ?? ''),
+            category: 'appointment',
+            type: 'warning',
+            link: '/dashboard?portal=appointments',
+            dedupePrefix: "apt-resched-req:{$appointment->id}:".($validated['suggested_date'] ?? 'na'),
+            excludeUserId: $user->id,
+        );
+
         ActivityLog::record('RESCHEDULE_REQUEST', 'Parish Appointments', "Parishioner requested reschedule for {$appointment->reference_code}.");
 
         return response()->json([
             'status' => 'success',
             'message' => 'Reschedule request submitted for parish office approval.',
-            'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer'])),
+            'appointment' => $this->formatAppointment($appointment->fresh(['appointmentType', 'parishioner', 'reviewer', 'assignedPersonnel', 'assignedStaff'])),
         ]);
     }
 
     /**
-     * Secure Private Document Download (RA 10173 compliant: only owner or authorized staff)
+     * Secure Private Document Download (RA 10173 compliant: only owner, assigned personnel, or authorized staff)
      */
     public function downloadDocument(Request $request, int $id): StreamedResponse
     {
@@ -521,7 +747,8 @@ class AppointmentController extends Controller
 
         $appointment = Appointment::findOrFail($id);
         $isOwner = $appointment->user_id === $user->id
-            || ($user->parishioner_id && $appointment->parishioner_id === $user->parishioner_id);
+            || ($user->parishioner_id && $appointment->parishioner_id === $user->parishioner_id)
+            || ($appointment->assigned_personnel_id && (int) $appointment->assigned_personnel_id === (int) $user->id);
 
         if (! $isOwner && ! $this->canManage($request)) {
             abort(403, 'Unauthorized: Protected parish document.');
@@ -534,6 +761,17 @@ class AppointmentController extends Controller
         ActivityLog::record('DOWNLOAD_APPOINTMENT_DOCUMENT', 'Parish Appointments', "Accessed supporting document for {$appointment->reference_code}.");
 
         return Storage::download($appointment->document_path, $appointment->document_name ?: basename($appointment->document_path));
+    }
+
+    protected function findPersonnelConflict(int $personnelId, string $date, string $startTime, ?int $excludeAppointmentId = null): ?Appointment
+    {
+        return Appointment::with('appointmentType')
+            ->where('assigned_personnel_id', $personnelId)
+            ->when($excludeAppointmentId, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
+            ->whereDate('appointment_date', $date)
+            ->where('start_time', $startTime)
+            ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
+            ->first();
     }
 
     protected function formatAppointment(Appointment $a): array
@@ -550,6 +788,8 @@ class AppointmentController extends Controller
             'appointment_date' => $a->appointment_date?->format('Y-m-d'),
             'start_time' => $a->start_time,
             'end_time' => $a->end_time,
+            'purpose' => $a->purpose ?: ($a->appointmentType?->name ?? 'Parish Service'),
+            'location' => $a->location ?: 'Parish Office',
             'details' => $a->details,
             'has_document' => ! empty($a->document_path),
             'document_name' => $a->document_name,
@@ -559,6 +799,11 @@ class AppointmentController extends Controller
             'suggested_time' => $a->suggested_time,
             'admin_notes' => $a->admin_notes,
             'reviewed_by_name' => $a->reviewer?->name,
+            'assigned_personnel_id' => $a->assigned_personnel_id,
+            'assigned_personnel_name' => $a->assignedPersonnel?->name,
+            'assigned_personnel_is_priest' => (bool) ($a->assignedPersonnel?->isParishPriest() ?? false),
+            'assigned_staff_name' => $a->assignedStaff?->name,
+            'assigned_at' => $a->assigned_at?->format('Y-m-d H:i'),
             'reviewed_at' => $a->reviewed_at?->format('Y-m-d H:i'),
             'created_at' => $a->created_at?->format('Y-m-d H:i'),
         ];

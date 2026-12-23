@@ -159,6 +159,7 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         Route::post('/appointments/slots/block', [AppointmentController::class, 'blockSlot']);
         Route::get('/appointments', [AppointmentController::class, 'index']);
         Route::post('/appointments', [AppointmentController::class, 'store']);
+        Route::post('/appointments/{id}/assign', [AppointmentController::class, 'assign']);
         Route::post('/appointments/{id}/review', [AppointmentController::class, 'review']);
         Route::post('/appointments/{id}/self-action', [AppointmentController::class, 'cancelOrRescheduleOwn']);
         Route::get('/appointments/{id}/document', [AppointmentController::class, 'downloadDocument']);
@@ -166,7 +167,7 @@ Route::middleware(['auth', 'active', 'no_cache'])->group(function () {
         // Module 5: Parish Events & Calendar
         Route::get('/events', [ParishEventController::class, 'index']);
         Route::post('/events', [ParishEventController::class, 'store']);
-        Route::put('/events/{id}', [ParishEventController::class, 'update']);
+        Route::match(['post', 'put'], '/events/{id}', [ParishEventController::class, 'update']);
         Route::delete('/events/{id}', [ParishEventController::class, 'destroy']);
         Route::post('/events/{id}/register', [ParishEventController::class, 'register']);
         Route::post('/events/{id}/cancel-registration', [ParishEventController::class, 'cancelRegistration']);

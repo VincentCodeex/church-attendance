@@ -32,7 +32,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'email_verified_at', 'password', 'pin', 'role', 'status', 'parishioner_id', 'admin_id'])]
+#[Fillable(['name', 'email', 'email_verified_at', 'password', 'pin', 'role', 'status', 'parishioner_id', 'admin_id', 'is_parish_priest', 'can_handle_appointments'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -50,7 +50,19 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'is_parish_priest' => 'boolean',
+            'can_handle_appointments' => 'boolean',
         ];
+    }
+
+    public function isParishPriest(): bool
+    {
+        return (bool) $this->is_parish_priest && $this->isSuperAdmin();
+    }
+
+    public function canBeAssignedAppointments(): bool
+    {
+        return (bool) $this->can_handle_appointments || $this->isParishPriest() || $this->role === 'staff' || $this->hasRole('Staff');
     }
 
     public function isActive(): bool

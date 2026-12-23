@@ -130,6 +130,14 @@ export interface ParishState {
     activityLogs?: ParishActivityLog[];
     notifications?: ParishNotification[];
     systemSettings?: ParishSystemSettings;
+    dashboardSummary?: {
+        pendingAppointments: number;
+        myAssignedAppointments: number;
+        myOwnAppointments: number;
+        upcomingEvents: number;
+        activeAnnouncements: number;
+        publicBulletins: number;
+    };
 }
 
 export function loadParishState(initialData?: ParishState): ParishState {

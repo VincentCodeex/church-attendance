@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Announcement;
 use App\Models\AnnouncementRead;
 use App\Models\MassCelebration;
+use App\Models\Ministry;
 use App\Models\ParishEvent;
 use App\Models\Parishioner;
 use App\Models\ParishSetting;
@@ -14,6 +15,8 @@ use App\Services\ParishNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -32,14 +35,24 @@ class AnnouncementController extends Controller
         }
     }
 
+    protected function canPublishPublicBulletin(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() || $user->can('publish-public-bulletins');
+    }
+
     /**
-     * Public Visitor Page: Public Announcements, Mass Schedules, and Parish Events (No login required).
-     * Strictly filters is_public = true and exposes ZERO private parishioner PII.
+     * Public Visitor Page: Public Bulletins, Mass Schedules, and Public Parish Events (No login required).
+     * Strictly filters is_public = true AND publication_type = public_bulletin, exposing ZERO private PII.
      */
     public function showPublicPage(): InertiaResponse
     {
         $announcements = Announcement::query()
             ->where('is_public', true)
+            ->where('publication_type', 'public_bulletin')
             ->currentlyPublished()
             ->orderByDesc('is_urgent')
             ->orderByDesc('published_at')
@@ -98,12 +111,13 @@ class AnnouncementController extends Controller
     }
 
     /**
-     * Public JSON feed for visitors (no PII)
+     * Public JSON feed for visitors (strictly public bulletins, no PII)
      */
     public function publicIndex(Request $request): JsonResponse
     {
         $query = Announcement::query()
             ->where('is_public', true)
+            ->where('publication_type', 'public_bulletin')
             ->currentlyPublished()
             ->orderByDesc('is_urgent')
             ->orderByDesc('published_at')
@@ -123,7 +137,9 @@ class AnnouncementController extends Controller
     }
 
     /**
-     * Authenticated Announcements Feed (Admin sees all statuses; Parishioners see published items targeting them)
+     * Authenticated Announcements Feed
+     * - Managers see all statuses for administration
+     * - Non-managers strictly see currently published, non-expired announcements targeting them
      */
     public function index(Request $request): JsonResponse
     {
@@ -143,43 +159,16 @@ class AnnouncementController extends Controller
 
         if (! $canManage) {
             $query->currentlyPublished();
-
-            $parishioner = Parishioner::query()
-                ->when($user->parishioner_id, fn ($q) => $q->where('id', $user->parishioner_id))
-                ->orWhere('email', strtolower(trim((string) $user->email)))
-                ->first();
-
-            $myBarangay = $parishioner?->barangay;
-            $myZone = $parishioner?->zone;
-            $myMinistries = $parishioner
-                ? array_values(array_unique(array_filter(array_merge(
-                    [$parishioner->ministry],
-                    $parishioner->ministries()->pluck('name')->all()
-                ))))
-                : [];
-
-            $query->where(function ($q) use ($myBarangay, $myZone, $myMinistries) {
-                $q->where('audience_type', 'all')
-                    ->orWhereNull('target_audience');
-                if ($myBarangay) {
-                    $q->orWhere(function ($bq) use ($myBarangay) {
-                        $bq->where('audience_type', 'barangay')->where('target_audience', $myBarangay);
-                    });
+        } else {
+            if ($status = trim((string) $request->query('status', ''))) {
+                if ($status !== 'All') {
+                    $query->where('status', $status);
                 }
-                if ($myZone) {
-                    $q->orWhere(function ($zq) use ($myZone) {
-                        $zq->where('audience_type', 'zone')->where('target_audience', $myZone);
-                    });
+            }
+            if ($pubType = trim((string) $request->query('publication_type', ''))) {
+                if ($pubType !== 'All') {
+                    $query->where('publication_type', $pubType);
                 }
-                if (! empty($myMinistries)) {
-                    $q->orWhere(function ($mq) use ($myMinistries) {
-                        $mq->where('audience_type', 'ministry')->whereIn('target_audience', $myMinistries);
-                    });
-                }
-            });
-        } elseif ($status = trim((string) $request->query('status', ''))) {
-            if ($status !== 'All') {
-                $query->where('status', $status);
             }
         }
 
@@ -189,37 +178,90 @@ class AnnouncementController extends Controller
             }
         }
 
-        $readIds = AnnouncementRead::where('user_id', $user->id)->pluck('announcement_id')->flip()->all();
+        $allCandidates = $query->get();
 
-        $items = $query->get()->map(fn (Announcement $a) => $this->formatAnnouncement($a, isset($readIds[$a->id])));
+        // Strictly enforce audience visibility for non-managers
+        if (! $canManage) {
+            $parishioner = $this->resolveUserParishioner($user);
+            $myMinistries = $this->resolveUserMinistries($parishioner);
+
+            $allCandidates = $allCandidates
+                ->filter(fn (Announcement $a) => $this->announcementMatchesUser($a, $user, $parishioner, $myMinistries))
+                ->values();
+        }
+
+        $readIds = AnnouncementRead::where('user_id', $user->id)->pluck('announcement_id')->flip()->all();
+        $items = $allCandidates->map(fn (Announcement $a) => $this->formatAnnouncement($a, isset($readIds[$a->id])));
+
+        $ministries = Ministry::where('is_active', true)->orderBy('name')->pluck('name')->values()->all();
 
         return response()->json([
             'status' => 'success',
             'announcements' => $items,
             'unread_count' => $items->where('is_read', false)->count(),
             'categories' => Announcement::CATEGORIES,
+            'ministries' => $ministries,
+            'can_publish_public_bulletin' => $this->canPublishPublicBulletin($user),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $this->authorizeManage($request);
+        $user = $request->user();
 
         $validated = $request->validate([
             'title' => 'required|string|min:3|max:255',
             'category' => 'required|string|max:80',
             'content' => 'required|string|min:5',
             'status' => 'nullable|string|in:draft,scheduled,published,archived',
+            'publication_type' => 'nullable|string|in:public_bulletin,targeted',
             'is_urgent' => 'nullable|boolean',
             'is_public' => 'nullable|boolean',
-            'audience_type' => 'nullable|string|in:all,barangay,ministry,zone',
-            'target_audience' => 'nullable|string|max:150',
+            'audience_type' => 'nullable|string|in:all,everyone,parishioners,staff,servants,ministry,barangay,zone,users',
+            'target_audience' => 'nullable|string|max:255',
+            'target_audiences' => 'nullable',
             'published_at' => 'nullable|date',
             'expires_at' => 'nullable|date',
             'send_email_alert' => 'nullable|boolean',
-            'image' => 'nullable|image|max:5120',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
             'attachment' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
         ]);
+
+        // Determine publication_type (Public Bulletin vs Targeted Announcement)
+        $requestedPubType = $validated['publication_type'] ?? null;
+        if ($requestedPubType === null) {
+            $requestedPubType = array_key_exists('is_public', $validated) && (bool) $validated['is_public']
+                ? 'public_bulletin'
+                : 'targeted';
+        }
+
+        // Strict authorization: only Super Admin (or explicit publish-public-bulletins permission) can publish Public Bulletins
+        if ($requestedPubType === 'public_bulletin' && ! $this->canPublishPublicBulletin($user)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Only authorized Super Admin accounts can publish Public Bulletins visible on the public login page.',
+            ], 403);
+        }
+
+        $isPublicBulletin = $requestedPubType === 'public_bulletin';
+        $audienceType = $isPublicBulletin
+            ? 'all'
+            : (($validated['audience_type'] ?? 'all') === 'everyone' ? 'all' : ($validated['audience_type'] ?? 'all'));
+
+        $parsedAudiences = $this->normalizeTargetAudiences($request->input('target_audiences'), $validated['target_audience'] ?? null);
+        $primaryTarget = $audienceType === 'all' || in_array($audienceType, ['parishioners', 'staff', 'servants'], true)
+            ? null
+            : ($parsedAudiences[0] ?? ($validated['target_audience'] ?? null));
+
+        if (! empty($validated['expires_at']) && ! empty($validated['published_at'])) {
+            if (Carbon::parse($validated['expires_at'])->lte(Carbon::parse($validated['published_at']))) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Expiration date must be after the publication date.',
+                ], 422);
+            }
+        }
 
         $imagePath = null;
         if ($request->hasFile('image')) {
@@ -238,39 +280,64 @@ class AnnouncementController extends Controller
             ? Carbon::parse($validated['published_at'])
             : ($status === 'published' ? Carbon::now('Asia/Manila') : null);
 
-        $announcement = Announcement::create([
-            'title' => trim($validated['title']),
-            'category' => $validated['category'],
-            'content' => $validated['content'],
-            'excerpt' => Str::limit(strip_tags($validated['content']), 220),
-            'image_path' => $imagePath,
-            'attachment_path' => $attachmentPath,
-            'attachment_name' => $attachmentName,
-            'status' => $status,
-            'is_urgent' => (bool) ($validated['is_urgent'] ?? false),
-            'is_public' => array_key_exists('is_public', $validated) ? (bool) $validated['is_public'] : true,
-            'audience_type' => $validated['audience_type'] ?? 'all',
-            'target_audience' => ($validated['audience_type'] ?? 'all') === 'all' ? null : ($validated['target_audience'] ?? null),
-            'published_at' => $publishedAt,
-            'expires_at' => ! empty($validated['expires_at']) ? Carbon::parse($validated['expires_at']) : null,
-            'author_id' => $request->user()->id,
-            'author_name' => $request->user()->name,
-        ]);
+        $announcement = DB::transaction(function () use (
+            $validated,
+            $imagePath,
+            $attachmentPath,
+            $attachmentName,
+            $status,
+            $requestedPubType,
+            $isPublicBulletin,
+            $audienceType,
+            $primaryTarget,
+            $parsedAudiences,
+            $publishedAt,
+            $user
+        ) {
+            $record = Announcement::create([
+                'title' => trim($validated['title']),
+                'category' => $validated['category'],
+                'content' => $validated['content'],
+                'excerpt' => Str::limit(strip_tags($validated['content']), 220),
+                'image_path' => $imagePath,
+                'attachment_path' => $attachmentPath,
+                'attachment_name' => $attachmentName,
+                'status' => $status,
+                'publication_type' => $requestedPubType,
+                'is_urgent' => (bool) ($validated['is_urgent'] ?? false),
+                'is_public' => $isPublicBulletin,
+                'audience_type' => $audienceType,
+                'target_audience' => $primaryTarget,
+                'target_audiences' => ! empty($parsedAudiences) ? $parsedAudiences : null,
+                'published_at' => $publishedAt,
+                'expires_at' => ! empty($validated['expires_at']) ? Carbon::parse($validated['expires_at']) : null,
+                'author_id' => $user->id,
+                'author_name' => $user->name,
+                'published_by' => $status === 'published' ? $user->id : null,
+                'published_by_name' => $status === 'published' ? $user->name : null,
+            ]);
 
-        // Broadcast in-app notification when published
-        if ($status === 'published') {
-            $this->broadcastAnnouncementNotification($announcement, (bool) ($validated['send_email_alert'] ?? false));
-        }
+            if ($status === 'published') {
+                $sendEmail = (bool) ($validated['send_email_alert'] ?? false);
+                DB::afterCommit(function () use ($record, $sendEmail) {
+                    $this->dispatchTargetedNotifications($record, $sendEmail);
+                });
+            }
+
+            return $record;
+        });
 
         ActivityLog::record(
             'CREATE_ANNOUNCEMENT',
             'Announcement Center',
-            "Created announcement '{$announcement->title}' [{$announcement->category}] (Status: {$announcement->status})."
+            "Created {$announcement->publication_type} '{$announcement->title}' [{$announcement->category}] (Audience: {$announcement->audience_type}".($announcement->target_audience ? ": {$announcement->target_audience}" : '').", Status: {$announcement->status})."
         );
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Announcement saved successfully.',
+            'message' => $isPublicBulletin
+                ? 'Public bulletin saved and published to the login page and community feed.'
+                : 'Targeted announcement saved successfully.',
             'announcement' => $this->formatAnnouncement($announcement->loadCount('reads'), true),
         ], 201);
     }
@@ -278,6 +345,7 @@ class AnnouncementController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $this->authorizeManage($request);
+        $user = $request->user();
         $announcement = Announcement::findOrFail($id);
 
         $validated = $request->validate([
@@ -285,15 +353,29 @@ class AnnouncementController extends Controller
             'category' => 'sometimes|required|string|max:80',
             'content' => 'sometimes|required|string|min:5',
             'status' => 'nullable|string|in:draft,scheduled,published,archived',
+            'publication_type' => 'nullable|string|in:public_bulletin,targeted',
             'is_urgent' => 'nullable|boolean',
             'is_public' => 'nullable|boolean',
-            'audience_type' => 'nullable|string|in:all,barangay,ministry,zone',
-            'target_audience' => 'nullable|string|max:150',
+            'audience_type' => 'nullable|string|in:all,everyone,parishioners,staff,servants,ministry,barangay,zone,users',
+            'target_audience' => 'nullable|string|max:255',
+            'target_audiences' => 'nullable',
             'published_at' => 'nullable|date',
             'expires_at' => 'nullable|date',
-            'image' => 'nullable|image|max:5120',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
             'attachment' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
         ]);
+
+        $newPubType = $validated['publication_type']
+            ?? (array_key_exists('is_public', $validated)
+                ? ((bool) $validated['is_public'] ? 'public_bulletin' : 'targeted')
+                : $announcement->publication_type);
+
+        if ($newPubType === 'public_bulletin' && ! $this->canPublishPublicBulletin($user)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Only authorized Super Admin accounts can publish Public Bulletins.',
+            ], 403);
+        }
 
         if ($request->hasFile('image')) {
             if ($announcement->image_path) {
@@ -312,31 +394,73 @@ class AnnouncementController extends Controller
 
         $wasPublished = $announcement->status === 'published';
         $newStatus = $validated['status'] ?? $announcement->status;
+        $isPublicBulletin = $newPubType === 'public_bulletin';
 
-        $announcement->fill([
-            'title' => isset($validated['title']) ? trim($validated['title']) : $announcement->title,
-            'category' => $validated['category'] ?? $announcement->category,
-            'content' => $validated['content'] ?? $announcement->content,
-            'excerpt' => isset($validated['content']) ? Str::limit(strip_tags($validated['content']), 220) : $announcement->excerpt,
-            'status' => $newStatus,
-            'is_urgent' => array_key_exists('is_urgent', $validated) ? (bool) $validated['is_urgent'] : $announcement->is_urgent,
-            'is_public' => array_key_exists('is_public', $validated) ? (bool) $validated['is_public'] : $announcement->is_public,
-            'audience_type' => $validated['audience_type'] ?? $announcement->audience_type,
-            'target_audience' => array_key_exists('target_audience', $validated)
-                ? (($validated['audience_type'] ?? $announcement->audience_type) === 'all' ? null : $validated['target_audience'])
-                : $announcement->target_audience,
-            'published_at' => array_key_exists('published_at', $validated)
-                ? ($validated['published_at'] ? Carbon::parse($validated['published_at']) : null)
-                : ($newStatus === 'published' && ! $announcement->published_at ? Carbon::now('Asia/Manila') : $announcement->published_at),
-            'expires_at' => array_key_exists('expires_at', $validated)
-                ? ($validated['expires_at'] ? Carbon::parse($validated['expires_at']) : null)
-                : $announcement->expires_at,
-        ]);
-        $announcement->save();
+        $newAudienceType = $isPublicBulletin
+            ? 'all'
+            : (($validated['audience_type'] ?? $announcement->audience_type) === 'everyone'
+                ? 'all'
+                : ($validated['audience_type'] ?? $announcement->audience_type));
 
-        if (! $wasPublished && $newStatus === 'published') {
-            $this->broadcastAnnouncementNotification($announcement, false);
-        }
+        $hasAudienceChange = array_key_exists('audience_type', $validated)
+            || array_key_exists('target_audience', $validated)
+            || $request->has('target_audiences')
+            || $newPubType !== $announcement->publication_type;
+
+        $parsedAudiences = $request->has('target_audiences') || array_key_exists('target_audience', $validated)
+            ? $this->normalizeTargetAudiences($request->input('target_audiences'), $validated['target_audience'] ?? null)
+            : ($announcement->target_audiences ?? ($announcement->target_audience ? [$announcement->target_audience] : []));
+
+        $primaryTarget = $newAudienceType === 'all' || in_array($newAudienceType, ['parishioners', 'staff', 'servants'], true)
+            ? null
+            : ($parsedAudiences[0] ?? null);
+
+        DB::transaction(function () use (
+            $announcement,
+            $validated,
+            $newStatus,
+            $newPubType,
+            $isPublicBulletin,
+            $newAudienceType,
+            $primaryTarget,
+            $parsedAudiences,
+            $wasPublished,
+            $hasAudienceChange,
+            $user
+        ) {
+            $announcement->fill([
+                'title' => isset($validated['title']) ? trim($validated['title']) : $announcement->title,
+                'category' => $validated['category'] ?? $announcement->category,
+                'content' => $validated['content'] ?? $announcement->content,
+                'excerpt' => isset($validated['content']) ? Str::limit(strip_tags($validated['content']), 220) : $announcement->excerpt,
+                'status' => $newStatus,
+                'publication_type' => $newPubType,
+                'is_urgent' => array_key_exists('is_urgent', $validated) ? (bool) $validated['is_urgent'] : $announcement->is_urgent,
+                'is_public' => $isPublicBulletin,
+                'audience_type' => $newAudienceType,
+                'target_audience' => $primaryTarget,
+                'target_audiences' => ! empty($parsedAudiences) && ! $isPublicBulletin ? $parsedAudiences : null,
+                'published_at' => array_key_exists('published_at', $validated)
+                    ? ($validated['published_at'] ? Carbon::parse($validated['published_at']) : null)
+                    : ($newStatus === 'published' && ! $announcement->published_at ? Carbon::now('Asia/Manila') : $announcement->published_at),
+                'expires_at' => array_key_exists('expires_at', $validated)
+                    ? ($validated['expires_at'] ? Carbon::parse($validated['expires_at']) : null)
+                    : $announcement->expires_at,
+                'updated_by' => $user->id,
+                'updated_by_name' => $user->name,
+                'published_by' => (! $wasPublished && $newStatus === 'published') ? $user->id : $announcement->published_by,
+                'published_by_name' => (! $wasPublished && $newStatus === 'published') ? $user->name : $announcement->published_by_name,
+            ]);
+            $announcement->save();
+
+            // Notify intended recipients on initial publish OR newly added recipients if audience expanded.
+            // Deterministic dedupe_key ("announcement:{id}:u{userId}") prevents duplicate notifications on edits!
+            if ($newStatus === 'published' && (! $wasPublished || $hasAudienceChange)) {
+                DB::afterCommit(function () use ($announcement) {
+                    $this->dispatchTargetedNotifications($announcement, false);
+                });
+            }
+        });
 
         ActivityLog::record('UPDATE_ANNOUNCEMENT', 'Announcement Center', "Updated announcement '{$announcement->title}' (Status: {$announcement->status}).");
 
@@ -386,33 +510,43 @@ class AnnouncementController extends Controller
         return response()->json(['status' => 'success', 'message' => 'Announcement deleted.']);
     }
 
-    protected function broadcastAnnouncementNotification(Announcement $announcement, bool $sendEmail): void
+    /**
+     * Dispatch per-user notifications ONLY to the exact intended audience (zero private leaks, zero duplicates).
+     */
+    protected function dispatchTargetedNotifications(Announcement $announcement, bool $sendEmail): void
     {
+        $recipients = $this->resolveTargetUsers($announcement);
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
         $notifier = app(ParishNotificationService::class);
         $category = $announcement->is_urgent ? 'urgent' : 'announcement';
         $type = $announcement->is_urgent ? 'warning' : 'info';
+        $prefix = $announcement->is_urgent ? '[URGENT] ' : ($announcement->publication_type === 'public_bulletin' ? '[Bulletin] ' : '');
 
-        // Global in-app announcement notification
-        $notifier->notifyUser(
-            userId: null,
-            title: ($announcement->is_urgent ? '[URGENT] ' : '').$announcement->title,
+        $notifier->notifyUsers(
+            users: $recipients,
+            title: $prefix.$announcement->title,
             message: Str::limit(strip_tags($announcement->content), 180),
             category: $category,
             type: $type,
-            link: '/dashboard',
-            sendEmail: false,
+            link: '/dashboard?portal=announcements',
+            dedupePrefix: "announcement:{$announcement->id}",
         );
 
         if ($sendEmail) {
-            $users = User::where('status', 'active')->whereNotNull('email')->limit(50)->get();
-            foreach ($users as $u) {
+            foreach ($recipients->take(50) as $u) {
+                if (empty($u->email)) {
+                    continue;
+                }
                 $notifier->notifyUser(
                     userId: $u->id,
                     title: $announcement->title,
                     message: $announcement->content,
                     category: $category,
                     type: $type,
-                    link: '/announcements',
+                    link: '/dashboard?portal=announcements',
                     sendEmail: true,
                     recipientEmail: $u->email,
                     recipientName: $u->name,
@@ -420,9 +554,125 @@ class AnnouncementController extends Controller
                         'Category' => $announcement->category,
                         'Published By' => $announcement->author_name ?? 'Parish Office',
                     ],
+                    dedupeKey: "announcement-email:{$announcement->id}:u{$u->id}",
                 );
             }
         }
+    }
+
+    /**
+     * Resolve exact active User recipients for an announcement based on its publication_type and target audience.
+     */
+    protected function resolveTargetUsers(Announcement $announcement): Collection
+    {
+        $activeUsers = User::where('status', 'active')->get();
+
+        if ($announcement->publication_type === 'public_bulletin' || $announcement->audience_type === 'all') {
+            return $activeUsers;
+        }
+
+        $targets = $this->getAudienceTargets($announcement);
+        $parishionersById = Parishioner::with('ministries')->get()->keyBy('id');
+        $parishionersByEmail = $parishionersById->keyBy(fn (Parishioner $p) => strtolower(trim((string) $p->email)));
+
+        return $activeUsers->filter(function (User $u) use ($announcement, $parishionersById, $parishionersByEmail) {
+            $parishioner = ($u->parishioner_id ? $parishionersById->get($u->parishioner_id) : null)
+                ?? $parishionersByEmail->get(strtolower(trim((string) $u->email)));
+            $myMinistries = $this->resolveUserMinistries($parishioner);
+
+            return $this->announcementMatchesUser($announcement, $u, $parishioner, $myMinistries);
+        })->values();
+    }
+
+    protected function announcementMatchesUser(Announcement $a, User $user, ?Parishioner $parishioner, array $myMinistries): bool
+    {
+        if ($a->publication_type === 'public_bulletin' || $a->audience_type === 'all') {
+            return true;
+        }
+
+        $targets = $this->getAudienceTargets($a);
+        $normalizedTargets = array_map(fn ($t) => strtolower(trim((string) $t)), $targets);
+
+        return match ($a->audience_type) {
+            'parishioners' => $user->isParishioner() || $parishioner !== null,
+            'staff' => $user->isStaff(),
+            'servants' => $user->isServant() || ! empty($myMinistries),
+            'ministry' => ! empty($myMinistries) && collect($myMinistries)->contains(function (string $mine) use ($normalizedTargets) {
+                $mLower = strtolower(trim($mine));
+                foreach ($normalizedTargets as $t) {
+                    if ($mLower === $t || str_contains($mLower, $t) || str_contains($t, $mLower)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }),
+            'barangay' => $parishioner && ! empty($parishioner->barangay) && in_array(strtolower(trim($parishioner->barangay)), $normalizedTargets, true),
+            'zone' => $parishioner && ! empty($parishioner->zone) && in_array(strtolower(trim($parishioner->zone)), $normalizedTargets, true),
+            'users' => in_array((string) $user->id, array_map('strval', $targets), true),
+            default => false,
+        };
+    }
+
+    protected function resolveUserParishioner(User $user): ?Parishioner
+    {
+        return Parishioner::with('ministries')
+            ->when($user->parishioner_id, fn ($q) => $q->where('id', $user->parishioner_id))
+            ->orWhere('email', strtolower(trim((string) $user->email)))
+            ->first();
+    }
+
+    protected function resolveUserMinistries(?Parishioner $parishioner): array
+    {
+        if (! $parishioner) {
+            return [];
+        }
+
+        $list = [];
+        if (! empty($parishioner->ministry) && strtolower($parishioner->ministry) !== 'none') {
+            $list[] = $parishioner->ministry;
+        }
+
+        if ($parishioner->relationLoaded('ministries')) {
+            foreach ($parishioner->ministries as $m) {
+                $list[] = $m->name;
+            }
+        } else {
+            foreach ($parishioner->ministries()->pluck('name')->all() as $name) {
+                $list[] = $name;
+            }
+        }
+
+        return array_values(array_unique(array_filter($list)));
+    }
+
+    protected function normalizeTargetAudiences(mixed $rawArray, ?string $fallbackSingle): array
+    {
+        $items = [];
+        if (is_string($rawArray) && trim($rawArray) !== '') {
+            $decoded = json_decode($rawArray, true);
+            $items = is_array($decoded) ? $decoded : array_map('trim', explode(',', $rawArray));
+        } elseif (is_array($rawArray)) {
+            $items = $rawArray;
+        }
+
+        if (empty($items) && ! empty($fallbackSingle)) {
+            $items = array_map('trim', explode(',', $fallbackSingle));
+        }
+
+        return array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $items))));
+    }
+
+    protected function getAudienceTargets(Announcement $a): array
+    {
+        if (is_array($a->target_audiences) && ! empty($a->target_audiences)) {
+            return $a->target_audiences;
+        }
+        if (! empty($a->target_audience)) {
+            return array_values(array_filter(array_map('trim', explode(',', $a->target_audience))));
+        }
+
+        return [];
     }
 
     protected function formatAnnouncement(Announcement $a, bool $isRead): array
@@ -437,13 +687,17 @@ class AnnouncementController extends Controller
             'attachment_url' => $a->attachment_path ? asset('storage/'.$a->attachment_path) : null,
             'attachment_name' => $a->attachment_name,
             'status' => $a->status,
+            'publication_type' => $a->publication_type ?? ($a->is_public ? 'public_bulletin' : 'targeted'),
             'is_urgent' => (bool) $a->is_urgent,
             'is_public' => (bool) $a->is_public,
             'audience_type' => $a->audience_type,
             'target_audience' => $a->target_audience,
+            'target_audiences' => $this->getAudienceTargets($a),
             'published_at' => $a->published_at?->format('Y-m-d H:i'),
             'expires_at' => $a->expires_at?->format('Y-m-d H:i'),
             'author_name' => $a->author_name ?? 'Parish Office',
+            'updated_by_name' => $a->updated_by_name,
+            'published_by_name' => $a->published_by_name,
             'reads_count' => (int) ($a->reads_count ?? 0),
             'is_read' => $isRead,
             'created_at' => $a->created_at?->format('Y-m-d H:i'),

@@ -22,6 +22,11 @@ class Announcement extends Model
         'Other Important Parish Information',
     ];
 
+    public const PUBLICATION_TYPES = [
+        'public_bulletin',
+        'targeted',
+    ];
+
     protected $fillable = [
         'title',
         'category',
@@ -31,22 +36,40 @@ class Announcement extends Model
         'attachment_path',
         'attachment_name',
         'status',
+        'publication_type',
         'is_urgent',
         'is_public',
         'audience_type',
         'target_audience',
+        'target_audiences',
         'published_at',
         'expires_at',
         'author_id',
         'author_name',
+        'updated_by',
+        'updated_by_name',
+        'published_by',
+        'published_by_name',
     ];
 
     protected $casts = [
         'is_urgent' => 'boolean',
         'is_public' => 'boolean',
+        'target_audiences' => 'array',
         'published_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Announcement $announcement) {
+            if (empty($announcement->publication_type)) {
+                $announcement->publication_type = $announcement->is_public ? 'public_bulletin' : 'targeted';
+            } elseif ($announcement->publication_type === 'public_bulletin') {
+                $announcement->is_public = true;
+            }
+        });
+    }
 
     public function author()
     {

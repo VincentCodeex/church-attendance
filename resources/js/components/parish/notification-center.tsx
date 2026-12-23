@@ -7,12 +7,14 @@ interface NotificationCenterProps {
     onMarkRead: (id: string) => void;
     onMarkAllRead: () => void;
     onRefresh: () => void;
+    onOpenLink?: (link?: string) => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
     all: 'All',
     appointment: 'Appointments',
     announcement: 'Announcements',
+    urgent: 'Urgent',
     duty_assignment: 'Duty Assignments',
     parishioner: 'Parishioners',
     event: 'Events',
@@ -24,6 +26,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     onMarkRead,
     onMarkAllRead,
     onRefresh,
+    onOpenLink,
 }) => {
     const [categoryFilter, setCategoryFilter] = useState<string>('all');
     const [unreadOnly, setUnreadOnly] = useState(false);
@@ -127,7 +130,11 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         return (
                             <div
                                 key={notif.id}
-                                className={`p-4 flex items-start justify-between gap-4 transition-colors ${
+                                onClick={() => {
+                                    if (isUnread) onMarkRead(notif.id);
+                                    if (notif.link && onOpenLink) onOpenLink(notif.link);
+                                }}
+                                className={`p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition-colors cursor-pointer hover:bg-slate-50 ${
                                     isUnread ? 'bg-amber-50/40' : 'bg-white'
                                 }`}
                             >

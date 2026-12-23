@@ -27,6 +27,8 @@ class Appointment extends Model
         'appointment_date',
         'start_time',
         'end_time',
+        'purpose',
+        'location',
         'details',
         'document_path',
         'document_name',
@@ -36,12 +38,15 @@ class Appointment extends Model
         'admin_notes',
         'reviewed_by',
         'assigned_staff_id',
+        'assigned_personnel_id',
+        'assigned_at',
         'reviewed_at',
     ];
 
     protected $casts = [
         'appointment_date' => 'date:Y-m-d',
         'suggested_date' => 'date:Y-m-d',
+        'assigned_at' => 'datetime',
         'reviewed_at' => 'datetime',
     ];
 
@@ -68,5 +73,10 @@ class Appointment extends Model
     public function assignedStaff()
     {
         return $this->belongsTo(User::class, 'assigned_staff_id');
+    }
+
+    public function assignedPersonnel()
+    {
+        return $this->belongsTo(User::class, 'assigned_personnel_id');
     }
 }

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Admin;
+use App\Models\Announcement;
+use App\Models\Appointment;
 use App\Models\AttendanceRecord;
 use App\Models\Gkk;
 use App\Models\MassCelebration;
@@ -11,6 +13,7 @@ use App\Models\MassMinistrySlot;
 use App\Models\MassSlotAssignment;
 use App\Models\Ministry;
 use App\Models\Notification;
+use App\Models\ParishEvent;
 use App\Models\Parishioner;
 use App\Models\ParishSetting;
 use App\Models\User;
@@ -351,6 +354,8 @@ class ParishController extends Controller
                 'roles' => $authModel->getRoleNames()->values()->all(),
                 'permissions' => $userPerms,
                 'isSuperAdmin' => $isSuper,
+                'isParishPriest' => $authModel->isParishPriest(),
+                'canHandleAppointments' => $authModel->canBeAssignedAppointments(),
             ];
 
             // Only load administrative RBAC matrix and security data for authorized users
@@ -400,6 +405,8 @@ class ParishController extends Controller
                         'gkk' => $linkedParishioner ? $linkedParishioner->gkk : null,
                         'ministry' => $linkedParishioner ? $linkedParishioner->ministry : null,
                         'title' => $linkedAdmin ? $linkedAdmin->title : null,
+                        'isParishPriest' => (bool) $u->is_parish_priest,
+                        'canHandleAppointments' => (bool) $u->can_handle_appointments,
                     ];
                 });
             }
@@ -457,6 +464,41 @@ class ParishController extends Controller
             'contactPhone' => ParishSetting::get('contact_phone', '(082) 553-2419'),
         ];
 
+        // Real-time role-scoped summary metrics for Smart Dashboards
+        $dashboardSummary = [
+            'pendingAppointments' => 0,
+            'myAssignedAppointments' => 0,
+            'myOwnAppointments' => 0,
+            'upcomingEvents' => 0,
+            'activeAnnouncements' => 0,
+            'publicBulletins' => 0,
+        ];
+
+        if ($authModel && $authModel->isActive()) {
+            $dashboardSummary['upcomingEvents'] = ParishEvent::whereIn('status', ['upcoming', 'ongoing'])
+                ->whereDate('event_date', '>=', now()->toDateString())
+                ->count();
+            $dashboardSummary['publicBulletins'] = Announcement::where('is_public', true)
+                ->where('publication_type', 'public_bulletin')
+                ->currentlyPublished()
+                ->count();
+            $dashboardSummary['activeAnnouncements'] = Announcement::currentlyPublished()->count();
+
+            if ($authModel->isSuperAdmin() || $authModel->can('manage-appointments') || $authModel->can('approve-appointments')) {
+                $dashboardSummary['pendingAppointments'] = Appointment::whereIn('status', ['pending', 'under_review'])->count();
+                $dashboardSummary['myAssignedAppointments'] = Appointment::where('assigned_personnel_id', $authModel->id)
+                    ->whereIn('status', ['pending', 'under_review', 'approved', 'rescheduled'])
+                    ->count();
+            }
+
+            $dashboardSummary['myOwnAppointments'] = Appointment::where(function ($q) use ($authModel) {
+                $q->where('user_id', $authModel->id);
+                if ($authModel->parishioner_id) {
+                    $q->orWhere('parishioner_id', $authModel->parishioner_id);
+                }
+            })->count();
+        }
+
         return [
             'admins' => $admins,
             'gkks' => $gkks,
@@ -473,11 +515,12 @@ class ParishController extends Controller
             'activityLogs' => $activityLogs->values()->all(),
             'notifications' => $notifications->values()->all(),
             'systemSettings' => $systemSettings,
+            'dashboardSummary' => $dashboardSummary,
         ];
     }
 
     /**
-     * Show Parish Login Portal
+     * Show Parish Login Portal (includes active Public Bulletins with zero private PII)
      */
     public function showLogin(Request $request)
     {
@@ -491,10 +534,37 @@ class ParishController extends Controller
             ?? ($request->query('unauthenticated') ? 'Access Denied: Protected routes require an active authenticated session. Please sign in to continue.' : null)
             ?? ($request->query('logged_out') ? 'You have been securely signed out.' : null);
 
+        $publicBulletins = Announcement::query()
+            ->where('is_public', true)
+            ->where('publication_type', 'public_bulletin')
+            ->currentlyPublished()
+            ->orderByDesc('is_urgent')
+            ->orderByDesc('published_at')
+            ->orderByDesc('created_at')
+            ->limit(8)
+            ->get()
+            ->map(fn (Announcement $a) => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'category' => $a->category,
+                'excerpt' => $a->excerpt ?? Str::limit(strip_tags($a->content), 180),
+                'content' => $a->content,
+                'image_url' => $a->image_path ? asset('storage/'.$a->image_path) : null,
+                'attachment_url' => $a->attachment_path ? asset('storage/'.$a->attachment_path) : null,
+                'attachment_name' => $a->attachment_name,
+                'is_urgent' => (bool) $a->is_urgent,
+                'published_at' => $a->published_at?->format('M j, Y') ?? $a->created_at?->format('M j, Y'),
+                'expires_at' => $a->expires_at?->format('M j, Y'),
+                'author_name' => $a->author_name ?? 'Parish Office',
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('auth/parish-login', [
             'initialData' => $state,
             'admins' => $state['admins'],
             'securityNotice' => $securityNotice,
+            'publicBulletins' => $publicBulletins,
         ]);
     }
 
@@ -522,10 +592,20 @@ class ParishController extends Controller
             $role = 'servant';
         }
 
+        $requestedPortal = (string) $request->query('portal', '');
+        $allowedPortals = [
+            'dashboard', 'checkin', 'schedules', 'database', 'households',
+            'ministries', 'announcements', 'appointments', 'events', 'analytics',
+            'reports', 'notifications', 'roles', 'permissions', 'user-access',
+            'logs', 'settings', 'automation',
+        ];
+        $initialPortal = in_array($requestedPortal, $allowedPortals, true) ? $requestedPortal : null;
+
         return Inertia::render('parish/admin-dashboard', [
             'initialData' => $state,
             'initialState' => $state,
             'dashboardRole' => $role,
+            'initialPortal' => $initialPortal,
         ]);
     }
 
@@ -3184,6 +3264,8 @@ class ParishController extends Controller
             'pin' => 'required|string|digits:4',
             'password' => 'nullable|string|min:4|max:100',
             'title' => 'nullable|string|max:120',
+            'is_parish_priest' => 'nullable|boolean',
+            'can_handle_appointments' => 'nullable|boolean',
         ]);
 
         $canonicalDisplay = RoleSynchronizationService::normalizeRoleName($validated['role']);
@@ -3226,6 +3308,10 @@ class ParishController extends Controller
 
         Role::firstOrCreate(['name' => $canonicalDisplay, 'guard_name' => 'web']);
         $secretToHash = ! empty($validated['password']) ? $validated['password'] : $validated['pin'];
+        $isParishPriest = $isSuperTarget && (bool) ($validated['is_parish_priest'] ?? false);
+        $canHandleAppts = $isParishPriest
+            || ($isOfficeRole && (bool) ($validated['can_handle_appointments'] ?? ($canonicalDisplay === RoleSynchronizationService::ROLE_STAFF)));
+
         $user = User::create([
             'name' => trim($validated['name']),
             'email' => strtolower(trim($validated['email'])),
@@ -3234,6 +3320,8 @@ class ParishController extends Controller
             'role' => RoleSynchronizationService::toSlug($canonicalDisplay),
             'status' => 'active',
             'admin_id' => $adminId,
+            'is_parish_priest' => $isParishPriest,
+            'can_handle_appointments' => $canHandleAppts,
         ]);
         $user->syncRoles([$canonicalDisplay]);
 
@@ -3283,6 +3371,8 @@ class ParishController extends Controller
             'email' => 'required|email|unique:users,email,'.$user->id,
             'status' => 'nullable|string|in:active,inactive',
             'title' => 'nullable|string|max:120',
+            'is_parish_priest' => 'nullable|boolean',
+            'can_handle_appointments' => 'nullable|boolean',
         ]);
 
         if (isset($validated['status']) && $validated['status'] === 'inactive') {
@@ -3304,11 +3394,26 @@ class ParishController extends Controller
         $oldEmail = $user->email;
         $oldStatus = $user->status ?? 'active';
 
-        $user->update([
+        $updateData = [
             'name' => trim($validated['name']),
             'email' => strtolower(trim($validated['email'])),
             'status' => $validated['status'] ?? $oldStatus,
-        ]);
+        ];
+
+        // Only Super Admin can designate Parish Priest or Appointment Personnel flags
+        if ($caller && $caller->isSuperAdmin()) {
+            if (array_key_exists('is_parish_priest', $validated)) {
+                $updateData['is_parish_priest'] = $user->isSuperAdmin() && (bool) $validated['is_parish_priest'];
+                if ($updateData['is_parish_priest']) {
+                    $updateData['can_handle_appointments'] = true;
+                }
+            }
+            if (array_key_exists('can_handle_appointments', $validated)) {
+                $updateData['can_handle_appointments'] = ($user->isSuperAdmin() || $user->isStaff()) && (bool) $validated['can_handle_appointments'];
+            }
+        }
+
+        $user->update($updateData);
 
         if ($user->admin_id) {
             $admin = Admin::find($user->admin_id);

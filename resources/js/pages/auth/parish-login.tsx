@@ -10,22 +10,29 @@ import {
     CheckCircle2,
     Loader2,
     Megaphone,
+    AlertTriangle,
+    Calendar,
+    FileText,
+    X,
 } from 'lucide-react';
 import { ParishCrest } from '@/components/parish/parish-crest';
 import { loadParishState, saveParishState, ParishState } from '@/lib/parish-store';
 import { apiLogin } from '@/lib/parish-api';
-import { AdminUser } from '@/types/parish';
+import { AdminUser, PublicBulletinItem } from '@/types/parish';
 import { LiturgicalAtmosphere } from '@/components/parish/liturgical-decorations';
 
 interface ParishLoginProps {
     initialData?: ParishState;
     admins?: AdminUser[];
     securityNotice?: string;
+    publicBulletins?: PublicBulletinItem[];
 }
 
-export default function ParishLogin({ initialData, securityNotice }: ParishLoginProps) {
+export default function ParishLogin({ initialData, securityNotice, publicBulletins }: ParishLoginProps) {
     const pageProps = usePage().props as any;
     const activeNotice = securityNotice || pageProps?.flash?.security_notice;
+    const bulletins: PublicBulletinItem[] = publicBulletins || pageProps?.publicBulletins || [];
+    const [readingBulletin, setReadingBulletin] = useState<PublicBulletinItem | null>(null);
     const [state] = useState<ParishState>(() => loadParishState(initialData));
     const [identifier, setIdentifier] = useState('');
     const [password, setPassword] = useState('');
@@ -190,6 +197,65 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
                                 Our Lady of Fatima Parish
                             </h1>
                         </div>
+
+                        {/* Live Public Parish Bulletin Feed (Published by Super Admin, visible without login) */}
+                        {bulletins.length > 0 && (
+                            <div className="w-full max-w-xl text-left pt-2 space-y-2.5">
+                                <div className="flex items-center justify-between px-1">
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                                        <Megaphone className="size-3.5" />
+                                        Parish Public Bulletin
+                                    </span>
+                                    <a
+                                        href="/announcements"
+                                        className="text-[11px] font-semibold text-sky-200 hover:text-white underline-offset-2 hover:underline"
+                                    >
+                                        View all &rarr;
+                                    </a>
+                                </div>
+                                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                                    {bulletins.slice(0, 4).map((b) => (
+                                        <button
+                                            key={b.id}
+                                            type="button"
+                                            onClick={() => setReadingBulletin(b)}
+                                            className="w-full text-left rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-md p-3 transition-all flex items-start gap-3 cursor-pointer"
+                                        >
+                                            {b.image_url && (
+                                                <img
+                                                    src={b.image_url}
+                                                    alt={b.title}
+                                                    className="size-14 rounded-xl object-cover shrink-0 border border-white/20"
+                                                />
+                                            )}
+                                            <div className="min-w-0 flex-1 space-y-1">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    {b.is_urgent && (
+                                                        <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500 text-white px-2 py-0.5 text-[9px] font-extrabold uppercase">
+                                                            <AlertTriangle className="size-2.5" /> Urgent
+                                                        </span>
+                                                    )}
+                                                    <span className="rounded-full bg-amber-400/20 text-amber-200 px-2 py-0.5 text-[9px] font-bold">
+                                                        {b.category}
+                                                    </span>
+                                                    {b.published_at && (
+                                                        <span className="text-[10px] text-sky-200/80 inline-flex items-center gap-1">
+                                                            <Calendar className="size-2.5" /> {b.published_at}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="font-bold text-xs sm:text-sm text-white line-clamp-1 font-serif">
+                                                    {b.title}
+                                                </div>
+                                                <p className="text-[11px] text-sky-100/85 line-clamp-2 leading-snug">
+                                                    {b.excerpt}
+                                                </p>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
 
@@ -408,6 +474,82 @@ export default function ParishLogin({ initialData, securityNotice }: ParishLogin
                     </div>
                 </div>
             </div>
+
+            {/* Full Public Bulletin Reader Modal (Accessible to Visitors without Login) */}
+            {readingBulletin && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in"
+                    onClick={() => setReadingBulletin(null)}
+                >
+                    <div
+                        className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {readingBulletin.is_urgent && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase">
+                                            <AlertTriangle className="size-3" /> Urgent
+                                        </span>
+                                    )}
+                                    <span className="rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold">
+                                        {readingBulletin.category}
+                                    </span>
+                                </div>
+                                <h3 className="font-black text-slate-900 text-base sm:text-lg font-serif leading-snug">
+                                    {readingBulletin.title}
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                    Published {readingBulletin.published_at || 'Recently'} &bull; {readingBulletin.author_name}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setReadingBulletin(null)}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 cursor-pointer shrink-0"
+                                aria-label="Close bulletin"
+                            >
+                                <X className="size-5" />
+                            </button>
+                        </div>
+
+                        {readingBulletin.image_url && (
+                            <img
+                                src={readingBulletin.image_url}
+                                alt={readingBulletin.title}
+                                className="w-full rounded-2xl max-h-64 object-cover border border-slate-200"
+                            />
+                        )}
+
+                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                            {readingBulletin.content}
+                        </p>
+
+                        {readingBulletin.attachment_url && (
+                            <a
+                                href={readingBulletin.attachment_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                            >
+                                <FileText className="size-4" />
+                                <span>Download Attachment: {readingBulletin.attachment_name || 'Document'}</span>
+                            </a>
+                        )}
+
+                        <div className="flex justify-end pt-3 border-t border-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setReadingBulletin(null)}
+                                className="px-4 py-2 rounded-xl bg-[#15284b] text-white text-xs font-bold cursor-pointer"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* ========================================================================= */}
             {/* UNIQUE PARISH AUTHENTICATION LOADING PROCESS OVERLAY                     */}
