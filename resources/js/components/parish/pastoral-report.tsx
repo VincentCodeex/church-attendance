@@ -118,7 +118,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
             </div>
 
             {/* Punctuality KPI Hero Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs">
+            <div className="rounded-2xl glass-card p-4 sm:p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
                     <div>
                         <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
@@ -192,7 +192,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
             {/* Attendance Analytics Split: By Mass vs By Zone */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* By Mass Celebration */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+                <div className="rounded-2xl glass-card glass-card-hover p-5 space-y-4">
                     <div className="flex items-center justify-between">
                         <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                             Attendance by Celebration
@@ -230,7 +230,7 @@ export const PastoralReport: React.FC<PastoralReportProps> = ({
                 </div>
 
                 {/* By Parish Zone */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+                <div className="rounded-2xl glass-card glass-card-hover p-5 space-y-4">
                     <div className="flex items-center justify-between">
                         <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                             Attendance by Parish Zone

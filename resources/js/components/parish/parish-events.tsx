@@ -191,9 +191,9 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
                         <button
                             type="button"
                             onClick={() => setShowModal(true)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] hover:bg-[#1d396a] px-4 py-2 text-xs font-bold text-white shadow-sm cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-xl btn-parish-primary px-4 py-2 text-xs font-bold cursor-pointer"
                         >
-                            <Plus className="size-4" />
+                            <Plus className="size-4 text-amber-300" />
                             <span>Create Event</span>
                         </button>
                     )}
@@ -218,7 +218,7 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
 
             {/* Unified Responsive Calendar (Masses + Events + Appointments) */}
             {viewMode === 'calendar' && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs space-y-4">
+                <div className="rounded-2xl glass-card p-3.5 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between">
                         <button
                             type="button"
@@ -353,7 +353,7 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {events.map((ev) => (
-                        <div key={ev.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3">
+                        <div key={ev.id} className="rounded-2xl glass-card glass-card-hover p-4 sm:p-5 space-y-3">
                             {ev.image_url && (
                                 <img src={ev.image_url} alt={ev.title} className="w-full h-40 rounded-xl object-cover border border-slate-200" />
                             )}
@@ -425,8 +425,8 @@ export const ParishEvents: React.FC<ParishEventsProps> = ({ canManage }) => {
 
             {/* Create Event Modal */}
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4">
-                    <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-3 sm:p-4">
+                    <div className="w-full max-w-lg rounded-3xl glass-modal p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="font-bold text-slate-900 text-base font-serif">Create Parish Event</h3>
                             <button onClick={() => setShowModal(false)} className="cursor-pointer p-1"><X className="size-5 text-slate-400" /></button>

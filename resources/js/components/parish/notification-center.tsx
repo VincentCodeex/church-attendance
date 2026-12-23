@@ -82,7 +82,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             </div>
 
             {/* Category & Unread Filter Bar */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl glass-card p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1.5 flex-wrap">
                     <Filter className="size-3.5 text-slate-400 mr-1" />
                     {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
@@ -113,7 +113,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             </div>
 
             {/* Notification List */}
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden divide-y divide-slate-100">
+            <div className="rounded-2xl glass-card overflow-hidden divide-y divide-slate-100">
                 {filtered.length === 0 ? (
                     <div className="p-12 text-center">
                         <Bell className="size-8 mx-auto text-slate-300 mb-2" />

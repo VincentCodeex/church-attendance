@@ -262,5 +262,200 @@ select:-webkit-autofill {
     animation: parishFloat 4s ease-in-out infinite;
 }
 
+/* ============================================================================
+   MODERN CATHOLIC GLASSMORPHISM DESIGN SYSTEM & MICRO-INTERACTIONS
+   ============================================================================ */
+
+/* Warm Ivory / Subtle Marian Ambient Canvas */
+.parish-ambient-bg {
+    background-color: #f5f7fb;
+    background-image:
+        radial-gradient(at 0% 0%, rgba(21, 40, 75, 0.055) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(217, 164, 65, 0.085) 0px, transparent 48%),
+        radial-gradient(at 80% 100%, rgba(56, 128, 214, 0.05) 0px, transparent 50%);
+}
+
+/* Selective Glassmorphism Surfaces (Readable, Controlled Transparency) */
+.glass-nav {
+    background: linear-gradient(90deg, rgba(14, 28, 56, 0.92) 0%, rgba(21, 40, 75, 0.90) 55%, rgba(16, 33, 66, 0.93) 100%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(251, 191, 36, 0.18);
+}
+
+.glass-sidebar {
+    background: linear-gradient(180deg, rgba(13, 25, 48, 0.96) 0%, rgba(17, 32, 56, 0.95) 60%, rgba(11, 22, 42, 0.98) 100%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-card {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 24px -12px rgba(21, 40, 75, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.glass-card-hover {
+    transition:
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 220ms ease;
+}
+
+.glass-card-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(217, 164, 65, 0.45);
+    box-shadow:
+        0 4px 10px rgba(15, 23, 42, 0.05),
+        0 16px 32px -14px rgba(21, 40, 75, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-panel-dark {
+    background: rgba(9, 22, 46, 0.62);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+        0 18px 45px -18px rgba(4, 10, 26, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-dropdown {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow:
+        0 20px 45px -15px rgba(15, 23, 42, 0.22),
+        0 4px 12px -4px rgba(15, 23, 42, 0.08);
+    animation: parishDropdownEnter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-modal {
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 28px 60px -20px rgba(10, 20, 42, 0.35);
+    animation: parishModalEnter 210ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-backdrop {
+    background: rgba(9, 19, 39, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: parishFadeIn 160ms ease-out;
+}
+
+/* Smooth Micro-Interaction Keyframes */
+@keyframes parishPageEnter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes parishModalEnter {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.975);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes parishDropdownEnter {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes parishFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes parishSubmenuReveal {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.parish-page-enter {
+    animation: parishPageEnter 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.parish-submenu-enter {
+    animation: parishSubmenuReveal 180ms ease-out;
+}
+
+.parish-skeleton {
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: parishShimmer 1.6s ease-in-out infinite;
+}
+
+/* Subtle interactive button tactile feel */
+.btn-parish-primary {
+    background: linear-gradient(135deg, #102447 0%, #193769 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 14px -4px rgba(16, 36, 71, 0.45);
+    transition: transform 150ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+
+.btn-parish-primary:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 8px 20px -6px rgba(16, 36, 71, 0.55);
+}
+
+.btn-parish-primary:active {
+    transform: scale(0.985);
+}
+
+/* Accessibility: Visible keyboard focus & reduced-motion compliance */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid rgba(217, 164, 65, 0.85);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+
 
 
