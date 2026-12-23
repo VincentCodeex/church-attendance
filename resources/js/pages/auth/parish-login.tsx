@@ -424,7 +424,7 @@ export default function ParishLogin({ initialData, securityNotice, publicBulleti
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="w-full h-12 sm:h-13 rounded-xl bg-gradient-to-r from-[#0b2654] via-[#153a7a] to-[#0b2654] hover:from-[#081e42] hover:to-[#113166] text-sm sm:text-base font-bold text-white shadow-md hover:shadow-lg shadow-[#15284b]/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+                                className="parish-btn-shine w-full h-12 sm:h-13 rounded-xl bg-gradient-to-r from-[#0b2654] via-[#153a7a] to-[#0b2654] hover:from-[#081e42] hover:to-[#113166] text-sm sm:text-base font-bold text-white shadow-md hover:shadow-lg shadow-[#15284b]/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
                             >
                                 {loading ? (
                                     <>

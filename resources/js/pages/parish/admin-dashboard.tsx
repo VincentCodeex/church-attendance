@@ -1233,8 +1233,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                             <Menu className="size-5" />
                         </button>
 
-                        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                            <ParishCrest className="size-8 sm:size-9 drop-shadow-sm shrink-0" />
+                        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 group">
+                            <ParishCrest className="size-8 sm:size-9 drop-shadow-sm shrink-0 transition-transform duration-500 group-hover:rotate-[16deg]" />
                             <div className="min-w-0">
                                 <h1 className="font-extrabold text-xs sm:text-base tracking-tight font-serif uppercase text-white leading-tight truncate">
                                     {state.systemSettings?.parishName || 'Our Lady of Fatima Parish'}
@@ -1280,7 +1280,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
                                 {/* Notifications Dropdown (Mobile full-width safe, Desktop right-aligned) */}
                                 {showNotificationsDropdown && (
-                                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl bg-white text-slate-800 shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95">
+                                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl bg-white text-slate-800 shadow-2xl border border-slate-200 z-50 overflow-hidden parish-dropdown-pop">
                                         <div className="flex items-center justify-between p-3.5 bg-slate-50 border-b border-slate-100">
                                             <div className="flex items-center gap-2">
                                                 <Bell className="size-4 text-[#15284b]" />
@@ -1403,7 +1403,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
 
                     {/* LEFT SIDEBAR: Deep Marian Navy (#112038) with Responsive Mobile Drawer */}
                     <aside
-                        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#112038] border-r border-[#1a3153] text-slate-300 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:static lg:z-30 lg:translate-x-0 ${
+                        className={`parish-sidebar fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#112038] border-r border-[#1a3153] text-slate-300 flex flex-col justify-between transition-all duration-300 ease-in-out lg:static lg:z-30 lg:translate-x-0 ${
                             mobileDrawerOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
                         } ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-72'} shrink-0`}
                     >
@@ -2338,7 +2338,8 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                     </aside>
 
                     {/* MAIN CONTENT AREA */}
-                    <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 bg-slate-50">
+                    <main className="parish-main flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 bg-slate-50">
+                        <div key={activePortal} className="parish-fade-up">
                         {/* PORTAL 2: SANCTUARY REALTIME CHECKIN */}
                         {activePortal === 'checkin' && canAccessCheckin && (
                             <RealtimeKiosk
@@ -2599,7 +2600,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                                 setAutoOpenAppointmentRequest(true);
                                                                 setActivePortal('appointments');
                                                             }}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
+                                                            className="parish-btn-shine inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
                                                         >
                                                             <CalendarCheck2 className="size-3.5 text-amber-300" />
                                                             <span>Request Appointment</span>
@@ -2609,7 +2610,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <button
                                                             type="button"
                                                             onClick={() => setActivePortal('ministries')}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
+                                                            className="parish-btn-shine inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all cursor-pointer"
                                                         >
                                                             <Sparkles className="size-3.5 text-amber-300" />
                                                             <span>My Ministry</span>
@@ -2653,7 +2654,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                             href="/kiosk"
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all"
+                                                            className="parish-btn-shine inline-flex items-center gap-1.5 rounded-xl bg-[#15284b] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1d396a] shadow-sm transition-all"
                                                         >
                                                             <UserCheck className="size-3.5 text-amber-300" />
                                                             <span>Entrance Kiosk</span>
@@ -2683,7 +2684,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                         <button
                                                             type="button"
                                                             onClick={() => setActivePortal('roles')}
-                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 px-3.5 py-2 text-xs font-bold shadow-xs transition-all"
+                                                            className="parish-btn-shine inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 px-3.5 py-2 text-xs font-bold shadow-xs transition-all"
                                                         >
                                                             <Shield className="size-3.5" />
                                                             <span>Manage Roles</span>
@@ -2810,11 +2811,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                         )}
 
                                         {/* Parishioner Personal KPI Cards */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                        <div className="parish-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                             {/* KPI 1: My Personal Punctuality Rate */}
-                                            <div className={`rounded-2xl border p-5 shadow-xs relative overflow-hidden bg-white ${
-                                                myPunctualityScore >= 80 ? 'border-emerald-200' : myPunctualityScore >= 60 ? 'border-amber-200' : 'border-rose-300'
-                                            }`}>
+                                            <div
+                                                data-accent={myPunctualityScore >= 80 ? 'emerald' : myPunctualityScore >= 60 ? 'amber' : 'navy'}
+                                                className={`parish-stat-card rounded-2xl border p-5 shadow-xs relative overflow-hidden bg-white ${
+                                                    myPunctualityScore >= 80 ? 'border-emerald-200' : myPunctualityScore >= 60 ? 'border-amber-200' : 'border-rose-300'
+                                                }`}
+                                            >
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className={`font-semibold uppercase tracking-wider text-[10px] ${
                                                         myPunctualityScore >= 80 ? 'text-emerald-800' : myPunctualityScore >= 60 ? 'text-amber-800' : 'text-rose-800'
@@ -2844,7 +2848,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                 <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                                                     <div
                                                         style={{ width: `${Math.min(myPunctualityScore, 100)}%` }}
-                                                        className={`h-full rounded-full transition-all duration-500 ${
+                                                        className={`parish-progress-fill h-full rounded-full transition-all duration-500 ${
                                                             myPunctualityScore >= 80 ? 'bg-emerald-500' : myPunctualityScore >= 60 ? 'bg-amber-500' : 'bg-rose-500'
                                                         }`}
                                                     />
@@ -2864,12 +2868,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
 
                                             {/* KPI 2: My Total Verified Attendances */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div data-accent="blue" className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         My Attendances
                                                     </span>
-                                                    <Clock className="size-4 text-blue-600" />
+                                                    <span className="parish-stat-icon inline-flex items-center justify-center">
+                                                        <Clock className="size-4 text-blue-600" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
@@ -2890,12 +2896,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
 
                                             {/* KPI 3: My Upcoming Assigned Masses */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div data-accent="amber" className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         My Assigned Duties
                                                     </span>
-                                                    <Calendar className="size-4 text-amber-600" />
+                                                    <span className="parish-stat-icon inline-flex items-center justify-center">
+                                                        <Calendar className="size-4 text-amber-600" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
@@ -2911,12 +2919,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
 
                                             {/* KPI 4: My Ministry & Community */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div data-accent="navy" className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Parish Membership
                                                     </span>
-                                                    <ShieldCheck className="size-4 text-[#15284b]" />
+                                                    <span className="parish-stat-icon inline-flex items-center justify-center">
+                                                        <ShieldCheck className="size-4 text-[#15284b]" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-base font-black text-slate-900 truncate">
@@ -3314,14 +3324,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 ) : (
                                     <>
                                         {/* 4 Hero KPI Cards */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 parish-stagger">
                                             {/* KPI 1: Active Mass Duty Readiness */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5" data-accent="navy">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Duty Readiness
                                                     </span>
-                                                    <span className="rounded-md bg-blue-50 text-blue-700 font-mono text-[10px] px-1.5 py-0.5 font-bold">
+                                                    <span className="parish-stat-icon rounded-md bg-blue-50 text-blue-700 font-mono text-[10px] px-1.5 py-0.5 font-bold">
                                                         Active Mass
                                                     </span>
                                                 </div>
@@ -3336,18 +3346,20 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                                 <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                                                     <div
                                                         style={{ width: `${Math.min(dutyReadinessPercent, 100)}%` }}
-                                                        className="h-full rounded-full bg-[#15284b] transition-all duration-500"
+                                                        className="parish-progress-fill h-full rounded-full bg-[#15284b] transition-all duration-500"
                                                     />
                                                 </div>
                                             </div>
 
                                             {/* KPI 2: Sanctuary Punctuality Score */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5" data-accent="emerald">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Punctuality Index
                                                     </span>
-                                                    <Clock className="size-4 text-emerald-600" />
+                                                    <span className="parish-stat-icon inline-flex size-8 items-center justify-center rounded-xl bg-emerald-50">
+                                                        <Clock className="size-4 text-emerald-600" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-emerald-600 font-mono">
@@ -3363,12 +3375,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
 
                                             {/* KPI 3: Registered Parishioners */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5" data-accent="amber">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Parishioners Roster
                                                     </span>
-                                                    <Users className="size-4 text-amber-600" />
+                                                    <span className="parish-stat-icon inline-flex size-8 items-center justify-center rounded-xl bg-amber-50">
+                                                        <Users className="size-4 text-amber-600" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
@@ -3384,12 +3398,14 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                             </div>
 
                                             {/* KPI 4: Zones & GKK Communities */}
-                                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                            <div className="parish-stat-card rounded-2xl border border-slate-200 bg-white p-5" data-accent="navy">
                                                 <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
                                                     <span className="font-semibold uppercase tracking-wider text-[10px]">
                                                         Parish Coverage
                                                     </span>
-                                                    <Shield className="size-4 text-[#15284b]" />
+                                                    <span className="parish-stat-icon inline-flex size-8 items-center justify-center rounded-xl bg-slate-100">
+                                                        <Shield className="size-4 text-[#15284b]" />
+                                                    </span>
                                                 </div>
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-3xl font-black text-slate-900 font-mono">
@@ -3571,6 +3587,7 @@ export default function ParishAdminDashboard({ initialData, initialState, dashbo
                                 )}
                             </div>
                         )}
+                        </div>
                     </main>
                 </div>
             </div>

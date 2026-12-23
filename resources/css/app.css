@@ -262,5 +262,344 @@ select:-webkit-autofill {
     animation: parishFloat 4s ease-in-out infinite;
 }
 
+/* ===================================================================== */
+/* SADACO-Inspired Modern Micro-Interactions, Tactile Buttons & Motion   */
+/* Preserves Our Lady of Fatima Parish Marian Navy + Gold Color Palette  */
+/* ===================================================================== */
+:root {
+    --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes parish-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes parish-shine {
+    from {
+        transform: translateX(-130%) skewX(-20deg);
+    }
+    to {
+        transform: translateX(240%) skewX(-20deg);
+    }
+}
+
+@keyframes parish-pulse-dot {
+    0% {
+        box-shadow: 0 0 0 0 currentColor;
+    }
+    70% {
+        box-shadow: 0 0 0 6px transparent;
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+
+@keyframes parish-grow-x {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes parish-dropdown-pop {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes parish-modal-pop {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Smooth page & staggered card entrances */
+.parish-fade-up {
+    animation: parish-fade-up 0.48s var(--ease-soft) both;
+}
+
+.parish-stagger > * {
+    animation: parish-fade-up 0.55s var(--ease-soft) both;
+}
+.parish-stagger > *:nth-child(1) { animation-delay: 40ms; }
+.parish-stagger > *:nth-child(2) { animation-delay: 100ms; }
+.parish-stagger > *:nth-child(3) { animation-delay: 160ms; }
+.parish-stagger > *:nth-child(4) { animation-delay: 220ms; }
+.parish-stagger > *:nth-child(5) { animation-delay: 280ms; }
+.parish-stagger > *:nth-child(6) { animation-delay: 340ms; }
+.parish-stagger > *:nth-child(n + 7) { animation-delay: 380ms; }
+
+/* Signature SADACO Sidebar Polish (Marian Navy + Gold preserved) */
+.parish-sidebar {
+    position: relative;
+}
+
+.parish-sidebar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: repeating-linear-gradient(115deg, #ffffff 0 1px, transparent 1px 14px);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 55%, #000 100%);
+}
+
+.parish-sidebar nav button,
+.parish-sidebar > div:nth-child(2) button {
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        transform 0.3s var(--ease-soft),
+        box-shadow 0.25s var(--ease-soft);
+}
+
+.parish-sidebar > div:nth-child(2) button svg {
+    transition: color 0.2s ease, transform 0.35s var(--ease-spring);
+}
+
+.parish-sidebar > div:nth-child(2) button:not(.bg-amber-400):hover {
+    transform: translateX(3px);
+}
+
+.parish-sidebar > div:nth-child(2) button:not(.bg-amber-400):hover svg {
+    transform: scale(1.1);
+}
+
+.parish-sidebar > div:nth-child(2) button.bg-amber-400 {
+    box-shadow:
+        0 10px 22px -12px rgba(251, 191, 36, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* Signature SADACO Stat Card (Lift + Corner Radial Glow + Spring Icon Tilt) */
+.parish-stat-card {
+    --parish-glow: rgba(21, 40, 75, 0.14);
+    position: relative;
+    overflow: hidden;
+    transition:
+        transform 0.35s var(--ease-soft),
+        box-shadow 0.35s var(--ease-soft),
+        border-color 0.3s var(--ease-soft);
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 24px -12px rgba(21, 40, 75, 0.12);
+}
+
+.parish-stat-card[data-accent='emerald'] { --parish-glow: rgba(16, 185, 129, 0.18); }
+.parish-stat-card[data-accent='amber'] { --parish-glow: rgba(245, 158, 11, 0.22); }
+.parish-stat-card[data-accent='navy'] { --parish-glow: rgba(21, 40, 75, 0.16); }
+
+.parish-stat-card::after {
+    content: '';
+    position: absolute;
+    right: -2.25rem;
+    top: -2.25rem;
+    width: 7.5rem;
+    height: 7.5rem;
+    border-radius: 9999px;
+    background: radial-gradient(circle, var(--parish-glow) 0%, transparent 70%);
+    opacity: 0.75;
+    pointer-events: none;
+    transition: transform 0.6s var(--ease-soft), opacity 0.4s ease;
+}
+
+.parish-stat-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(21, 40, 75, 0.22);
+    box-shadow:
+        0 2px 4px rgba(15, 23, 42, 0.04),
+        0 20px 36px -16px rgba(21, 40, 75, 0.22);
+}
+
+.parish-stat-card:hover::after {
+    transform: scale(1.55);
+    opacity: 1;
+}
+
+.parish-stat-card .parish-stat-icon {
+    transition: transform 0.45s var(--ease-spring);
+}
+
+.parish-stat-card:hover .parish-stat-icon {
+    transform: rotate(-8deg) scale(1.1);
+}
+
+/* Signature SADACO Diagonal Shine-Sweep & Tactile Button Physics */
+.parish-btn-shine,
+.parish-main button[class*='bg-[#15284b]'],
+.parish-main button[class*='bg-emerald-600'],
+.parish-main button[class*='bg-amber-'],
+.parish-main button[class*='bg-slate-900'],
+.parish-main button[class*='bg-indigo-600'],
+.parish-main a[class*='bg-[#15284b]'],
+.parish-main a[class*='bg-amber-'] {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 1px 2px rgba(15, 23, 42, 0.12),
+        0 4px 12px -4px rgba(21, 40, 75, 0.28);
+    transition:
+        transform 0.25s var(--ease-soft),
+        box-shadow 0.25s var(--ease-soft),
+        background-color 0.2s ease,
+        filter 0.2s ease;
+}
+
+.parish-btn-shine::after,
+.parish-main button[class*='bg-[#15284b]']::after,
+.parish-main button[class*='bg-emerald-600']::after,
+.parish-main button[class*='bg-amber-']::after,
+.parish-main button[class*='bg-slate-900']::after,
+.parish-main button[class*='bg-indigo-600']::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 42%;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+    transform: translateX(-130%) skewX(-20deg);
+}
+
+.parish-btn-shine:hover::after,
+.parish-main button[class*='bg-[#15284b]']:hover::after,
+.parish-main button[class*='bg-emerald-600']:hover::after,
+.parish-main button[class*='bg-amber-']:hover::after,
+.parish-main button[class*='bg-slate-900']:hover::after,
+.parish-main button[class*='bg-indigo-600']:hover::after {
+    animation: parish-shine 0.85s var(--ease-soft);
+}
+
+.parish-btn-shine:hover,
+.parish-main button[class*='bg-[#15284b]']:hover,
+.parish-main button[class*='bg-emerald-600']:hover,
+.parish-main button[class*='bg-amber-']:hover,
+.parish-main button[class*='bg-slate-900']:hover,
+.parish-main button[class*='bg-indigo-600']:hover {
+    transform: translateY(-1px);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 4px 10px rgba(15, 23, 42, 0.14),
+        0 10px 22px -8px rgba(21, 40, 75, 0.42);
+}
+
+/* Tactile outline/secondary buttons & active press feel everywhere */
+.parish-main button:not(:disabled),
+.parish-main a[class*='rounded-'] {
+    transition:
+        transform 0.22s var(--ease-soft),
+        box-shadow 0.22s var(--ease-soft),
+        background-color 0.18s ease,
+        border-color 0.18s ease,
+        color 0.18s ease;
+}
+
+.parish-main button:not(:disabled):active,
+.parish-btn-shine:not(:disabled):active {
+    transform: translateY(1px) scale(0.985);
+}
+
+/* Secondary white bordered buttons subtle lift */
+.parish-main button[class*='border-slate-'][class*='bg-white']:not(:disabled):hover,
+.parish-main a[class*='border-slate-'][class*='bg-white']:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -4px rgba(21, 40, 75, 0.14);
+}
+
+/* Portal Content Safety Net (SADACO card shadow, table row glide, crisp inputs, modal pop) */
+.parish-main .rounded-2xl.border.bg-white,
+.parish-main .rounded-3xl.border.bg-white {
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        0 8px 24px -12px rgba(21, 40, 75, 0.09);
+}
+
+.parish-main table tbody tr {
+    transition: background-color 0.18s ease;
+}
+
+.parish-main table tbody tr:hover {
+    background-color: rgba(241, 245, 249, 0.78);
+}
+
+.parish-main input:is([type='text'], [type='email'], [type='number'], [type='date'], [type='datetime-local'], [type='password'], [type='search'], [type='tel'], [type='time']),
+.parish-main select,
+.parish-main textarea {
+    transition:
+        border-color 0.18s ease,
+        box-shadow 0.22s var(--ease-soft),
+        background-color 0.18s ease;
+}
+
+.parish-main input:is([type='text'], [type='email'], [type='number'], [type='date'], [type='datetime-local'], [type='password'], [type='search'], [type='tel'], [type='time']):focus,
+.parish-main select:focus,
+.parish-main textarea:focus {
+    outline: none;
+    border-color: #15284b;
+    box-shadow: 0 0 0 3.5px rgba(21, 40, 75, 0.12);
+}
+
+/* Crisp SADACO-style checkboxes (Marian Navy accent) */
+.parish-main input[type='checkbox'] {
+    accent-color: #15284b;
+    transition: transform 0.15s ease;
+}
+
+/* Animated modals & floating dropdowns */
+.parish-dropdown-pop {
+    animation: parish-dropdown-pop 0.22s var(--ease-soft) both;
+}
+
+.parish-main .fixed.inset-0 > div {
+    animation: parish-modal-pop 0.26s var(--ease-soft) both;
+}
+
+/* Pulsing status indicator dot */
+.parish-pulse-dot {
+    animation: parish-pulse-dot 1.8s ease-out infinite;
+}
+
+/* Progress bar smooth reveal */
+.parish-progress-fill {
+    transform-origin: left;
+    animation: parish-grow-x 0.85s var(--ease-soft) both;
+}
+
+/* Respect user reduced-motion accessibility setting */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+
 
 
